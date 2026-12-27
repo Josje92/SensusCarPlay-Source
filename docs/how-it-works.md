@@ -111,3 +111,10 @@ does not get back.
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
 data** deletes them. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
 navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**
+
+## The second tile
+
+The home screen has one place for each kind of app, and an app has one kind. SensusCarPlay is a media app, for the sound and the
+buttons. `SensusCarPlay Tile` (package 0x000000EA, `src/door.cpp`) is a small app of the kind "other". When its place opens, it asks the
+car's app manager to open SensusCarPlay (`RequestActivateQtApplication`, as SPAppstore by aaayd does) and shows nothing of the phone itself.
+**Not tried in a car yet.**

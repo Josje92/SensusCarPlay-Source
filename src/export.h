@@ -41,6 +41,11 @@ static unsigned run(const wchar_t *base) {
     const wchar_t *names[]={L"odbiornik.txt",L"view.log",L"bluetooth.txt"};
     unsigned good=0;
     for(const wchar_t *name:names) { wsprintfW(from,L"%sdata\\%s",base,name); wsprintfW(to,L"%s\\%s",folder,name); if(copy(from,to)) ++good; }
+    // The second tile's own log, if it is installed: the folder next to ours
+    int n=0; while(base[n]) n++;
+    for(n--;n>0 && base[n-1]!=L'\\';n--) {}
+    for(int i=0;i<n;i++) from[i]=base[i];
+    wsprintfW(from+n,L"0x000000EA\\data\\view.log"); wsprintfW(to,L"%s\\tile.txt",folder); copy(from,to);
     return good ? 1 : 3;
 }
 }
