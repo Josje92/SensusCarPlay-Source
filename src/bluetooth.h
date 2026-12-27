@@ -58,14 +58,33 @@ static bool up,open_;                                     // the services are th
 static struct { bool on,marked,up,synced,known,trusted,dead; U markAt,marks,synAt,syns,variant,most; u8 sent,seen; } link;
 static u8 raw[65536],text[65536];
 static U rawSize,textSize;
+static U heardAt;                                         // when the phone last said something
 static U doneAt;                                          // when the phone asked for what we wanted to know
-static void out_(const u8 *p,U n) {
-    while(n) {
-        const U k=n<Frame ? n : Frame;
-        const int e=api.send(channel[current],p,k,0);     // 0 good, 2 under way
-        if(e!=0 && e!=2) { ihu_log(L"[bluetooth] %u bytes are not sent: %d",k,e); return; }
-        p+=k; n-=k;
+// What is to be sent waits here. A frame may be as large as the phone allows on this line, which the
+// library does not tell: in the car it took some hundred bytes and refused 928 with error 18. So a piece that is
+// refused is halved, down to a size that has worked; if that is refused too, the line is full, and it waits.
+static u8 store[16384];
+static U storeSize,storeAt,piece,good,refusedAt,refusals;
+static void pump() {
+    while(open_ && storeAt<storeSize) {
+        const U left=storeSize-storeAt,k=left<piece ? left : piece;
+        const int e=api.send(channel[current],store+storeAt,k,0);     // 0 good, 2 under way
+        if(e==0 || e==2) { if(k>good) good=k; if(refusedAt) ihu_log(L"[bluetooth] %u bytes are taken",k); refusedAt=0; storeAt+=k; continue; }
+        const U t=GetTickCount();
+        if(++refusals<=20) ihu_log(L"[bluetooth] %u bytes are refused: %d",k,e);
+        if(!refusedAt) refusedAt=t|1;
+        if(k>good && k>16) { piece=k/2>good ? k/2 : good>16 ? good : 16; continue; }
+        if((int)(t-refusedAt)>1000 && k>16) { good=piece=k/2; refusedAt=t|1; }
+        return;                                           // again at the next turn
     }
+    // Emptied only here: the library may still read a piece that is under way.
+    if(storeAt==storeSize && storeSize>sizeof store/2) storeAt=storeSize=0;
+}
+static void out_(const u8 *p,U n) {
+    if(n>sizeof store-storeSize) { memmove(store,store+storeAt,storeSize-storeAt); storeSize-=storeAt; storeAt=0; }
+    if(n>sizeof store-storeSize) { ihu_log(L"[bluetooth] no room for %u bytes",n); return; }
+    memcpy(store+storeSize,p,n); storeSize+=n;
+    pump();
 }
 static u8 sum(const u8 *p,U n) { u8 s=0; while(n--) s=(u8)(s-*p++); return s; }
 static void packet(U control,U session,const u8 *p,U n) {
@@ -85,7 +104,7 @@ static void syn() {
     link.synAt=GetTickCount(); ++link.syns;
     packet(0x80,0,wish,sizeof wish);
 }
-static void begin() { memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; marker(); }
+static void begin() { memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; storeSize=storeAt=good=refusedAt=refusals=0; piece=480; heardAt=GetTickCount(); marker(); }
 static void tick() {
     if(!link.on || link.up || link.dead) return;
     const U t=GetTickCount();
@@ -255,7 +274,7 @@ static bool bringUp() {
     return !e;
 }
 static void handle(const Event &v) {
-    if(v.kind!=Data) ihu_log(L"[bluetooth] service %u: %s, state %d",v.which,v.kind==Asks ? L"a phone asks" : v.kind==Open ? L"open" : v.kind==Closed ? L"closed" : L"something else",v.state);
+    if(v.kind!=Data) ihu_log(L"[bluetooth] service %u: %s, state %d, kind %u",v.which,v.kind==Asks ? L"a phone asks" : v.kind==Open ? L"open" : v.kind==Closed ? L"closed" : L"something else",v.state,v.kind);
     if(v.kind==Asks) {
         const int e=open_ && v.which!=current ? api.reject(channel[v.which]) : api.accept(channel[v.which]);
         ihu_log(L"[bluetooth] answered: %d (0 is good, 2 under way)",e);
@@ -264,6 +283,7 @@ static void handle(const Event &v) {
         open_=true; current=v.which; reach(Opened); begin();
     } else if(v.kind==Closed) { if(v.which==current) { open_=false; link.on=false; } }
     else if(v.kind==Data && open_ && v.which==current) {
+        heardAt=GetTickCount();
         feed(v.d,v.n);
         if(open_ && api.byCredit(channel[current])) api.credit(channel[current],1);
     }
@@ -281,8 +301,9 @@ template<class Stop,class Told> static void run(Stop stop,Told told) {
             if(was && !open_) closedAt=GetTickCount()|1;
             if(open_) closedAt=0;
             was=open_;
-            tick(); told();
+            pump(); tick(); told();
             if(doneAt && (int)(GetTickCount()-doneAt)>3000) break;    // what else it says in the meantime is noted too
+            if(open_ && best>=Answers && (int)(GetTickCount()-heardAt)>45000) { ihu_log(L"[bluetooth] the phone says nothing more"); break; }
             if(closedAt && (int)(GetTickCount()-closedAt)>10000) down();    // made anew: whether it goes on listening is not known
             Sleep(50);
         }

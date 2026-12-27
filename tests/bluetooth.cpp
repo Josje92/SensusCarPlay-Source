@@ -20,7 +20,7 @@ static int f_chan(unsigned u,unsigned most,unsigned z,unsigned ours,unsigned *s,
 static int f_end(unsigned u,unsigned s) { assert(u==0x51 && (s==9 || s==10)); --services; return 0; }
 static int f_rec(unsigned k,unsigned z,unsigned s,const unsigned char *n,const wchar_t *name,const wchar_t*,const wchar_t*,unsigned,unsigned *r) { assert(k==0x12 && !z && *name && (s==9 ? n[15]==0xff && n[4]==0xde : n[0]==0xec)); ++records; *r=1; return 0; }
 static int f_acc(unsigned c) { chan=c; line=true; return 2; } static int f_rej(unsigned) { return 0; } static int f_close(unsigned c) { assert(c==chan); line=false; return 0; }
-static int f_send(unsigned c,const unsigned char *p,unsigned n,unsigned) { assert(c==chan && line && n<=0x7db); heard.insert(heard.end(),p,p+n); return 2; }
+static unsigned largest=2000,room=1u<<30,turn_; static int f_send(unsigned c,const unsigned char *p,unsigned n,unsigned) { assert(c==chan && line && n && n<=0x7db); static unsigned used; if(turn_!=clock_) { turn_=clock_; used=0; } if(n>largest || used+n>room) return 18; used+=n; heard.insert(heard.end(),p,p+n); return 2; }
 static int f_cred(unsigned,unsigned n) { credits+=n; return 0; } static int f_by(unsigned) { return 1; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::pair<std::wstring,void*> f[]={{L"DeviceIoControl",(void*)ctl},{L"BT_Startup",(void*)f_start},{L"BT_Cleanup",(void*)f_clean},{L"BTRF_RegisterUser",(void*)f_user},{L"BTRF_DeregisterUser",(void*)f_unuser},{L"BTRF_RegisterServerChannelEx",(void*)f_chan},{L"BTRF_DeregisterService",(void*)f_end},{L"BTRF_AddServiceRecord",(void*)f_rec},{L"BTRF_AcceptChannel",(void*)f_acc},{L"BTRF_RejectChannel",(void*)f_rej},{L"BTRF_CloseChannel",(void*)f_close},{L"BTRF_SendData",(void*)f_send},{L"BTRF_AdvanceCredit",(void*)f_cred},{L"BTRF_CreditFlowEnabled",(void*)f_by}}; for(auto &x:f) if(x.first==n) return x.second; assert(!"a name"); return 0; }
 // The phone, written from the packets of LIVI
@@ -42,9 +42,10 @@ static void phone() {
     if(story==4 && visits==1 && marked) { line=false; event(4,0); stage=0; return; }       // it goes away in the middle and comes again
     const unsigned char M[]={0xff,0x55,2,0,0xee,0x10};
     while(heard.size()) {
+        if(heard.size()<9 && !(heard.size()>=6 && heard[1]==0x55)) break;
         if(!marked) { assert(heard.size()>=6 && !memcmp(heard.data(),M,6)); heard.erase(heard.begin(),heard.begin()+6); marked=true; give(Bytes(M,M+6),2); continue; }
         if(heard.size()>=6 && !memcmp(heard.data(),M,6)) { heard.erase(heard.begin(),heard.begin()+6); continue; }
-        assert(heard.size()>=9 && heard[0]==0xff && heard[1]==0x5a && !sum(heard.data(),9)); const size_t n=heard[2]<<8|heard[3]; assert(heard.size()>=n && (n==9 || !sum(&heard[9],n-9)));
+        assert(heard.size()>=9 && heard[0]==0xff && heard[1]==0x5a && !sum(heard.data(),9)); const size_t n=heard[2]<<8|heard[3]; if(heard.size()<n) break; assert((n==9 || !sum(&heard[9],n-9)));
         Bytes p(heard.begin(),heard.begin()+n); heard.erase(heard.begin(),heard.begin()+n);
         if(p[4]==0x80) { theirs=p[5]; if(!synced) { synced=true; give(pack(0xc0,0,{1,4,8,0,5,220,0,100,5,2,10,0,2})); say(0x1d00); } continue; }
         if(n==9) { ++receipts; continue; }
@@ -59,10 +60,11 @@ static unsigned go(int s,int r=0,int f=0) {
 int main() {
     using namespace blue;
     unsigned t=go(1); assert(best==Wanted && t<20000 && t>3000 && records==2 && credits && receipts && !lost && got==(std::vector<unsigned>{0x1d01,0xaa01,0xaa03}));
+    for(unsigned l:{667u,255u,127u,30u}) for(unsigned r:{1u<<30,150u,31u}) { largest=l; room=r; t=go(1); assert(best==Wanted && t<40000); } largest=2000; room=1u<<30;     // small frames, a line that is full
     go(1,1); assert(best==Wanted && got[1]==0x1d01 && said.find("refuses way 0, fields 1000000")!=said.npos);     // the second way
     go(1,2); assert(best==Answers);
     t=go(2); assert(best==Waiting && t>=Limit && t<Limit+1000);          // nobody comes
-    t=go(3); assert(best==Trusted && t>=Limit);                          // it does not want CarPlay
+    t=go(3); assert(best==Trusted && t>45000 && t<60000);                          // it does not want CarPlay
     go(4); assert(best==Wanted && visits==2 && records==2);
     t=go(5); assert(t<4000 && best>=Waiting);                            // stopped
     go(1,0,2); assert(best==Wanted);                                     // busy at first

@@ -41,11 +41,11 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
-| Wireless CarPlay | not there. 0.10.0 has a **Bluetooth test** that finds out whether an iPhone would start it |
+| Wireless CarPlay | not there. The **Bluetooth test** finds out whether an iPhone would start it: in the car it opened our service and accepted who we are, the proof of the chip is still to be tried |
 | Other cars and IHU versions | not tried |
 
-The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) and 0.10.0
-(Bluetooth test) have so far been tested on a computer only.
+The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) has
+so far been tested on a computer only. Of the Bluetooth test, 0.10.0 was tried in the car, 0.10.1 was not.
 
 ## Use
 

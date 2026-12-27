@@ -90,8 +90,9 @@ the Bluetooth of Windows CE (`btdrt.dll`) but a driver of its own, with `btapi4.
 when the program ends. How to use it is from `bt.c` of SensusAndroidAutoPlus.
 
 The test adds that service and one that says "CarPlay", for five minutes at most. If a phone opens it, they speak iAP2: who we are, the
-proof of the car's chip, and then the phone should offer CarPlay (`0x4300`) or ask for the Wi-Fi (`0x5702`). There the test ends. Not known yet: whether
-an iPhone comes at all, and whether it accepts the Bluetooth address we tell it, which is made up.
+proof of the car's chip, and then the phone should offer CarPlay (`0x4300`) or ask for the Wi-Fi (`0x5702`). There the test ends. In the car an iPhone came as
+soon as it was paired anew, and accepted us as an accessory with wireless CarPlay, made-up Bluetooth address included. Then the radio refused to send 928 bytes at once
+(error 18), so larger messages now go in pieces. Not known yet: whether the phone accepts the proof over Bluetooth.
 
 ## What the program writes
 

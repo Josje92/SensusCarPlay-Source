@@ -17,7 +17,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 0.10.0");
+    ihu_log(L"[bluetooth] SensusCarPlay 0.10.1");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue;
     blue::run([&]{ return b.stop!=0; },[&]{ b.step=blue::best; b.error=blue::code; b.beat=GetTickCount()-begun+1; });
