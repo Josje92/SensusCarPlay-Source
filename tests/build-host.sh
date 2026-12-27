@@ -1,0 +1,15 @@
+#!/bin/bash
+# Builds tests/host.cpp into the folder given, with the sanitizers on.
+set -e
+cd "$(dirname "$0")/.."
+ids=(); T="$1"; mkdir -p "$T/br" "$T/data"
+F="-w -O1 -Ithird_party/bearssl/inc -Ithird_party/bearssl/src -DBR_USE_URANDOM=0 -DBR_USE_UNIX_TIME=0 -DBR_USE_GETENTROPY=0 -DBR_LE_UNALIGNED=0 -DBR_BE_UNALIGNED=0"
+for f in third_party/bearssl/src/{int,hash,kdf,mac,codec,symcipher,ec,rand}/*.c; do clang $F -c "$f" -o "$T/br/$(basename "$f" .c).o" & done; wait
+clang $F -g -fsanitize=address,undefined -c src/crypto.c -o "$T/crypto.o"
+clang++ -std=c++17 -O1 -g -Wall -Wno-unused-function -fsanitize=address,undefined -Itests/fake tests/host.cpp "$T/crypto.o" "$T"/br/*.o -o "$T/host" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/receiver.cpp "$T/crypto.o" "$T"/br/*.o -o "$T/receiver" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/decoder.cpp -o "$T/decoder" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/voice.cpp -o "$T/voice" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/plane.cpp -o "$T/plane" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/quiet.cpp -o "$T/quiet" & ids+=($!)
+for i in "${ids[@]}"; do wait "$i"; done

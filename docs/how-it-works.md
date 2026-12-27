@@ -1,0 +1,88 @@
+# How it works
+
+All of this was found out on one IHU 3.2 and with one iPhone. The code is the reference.
+
+## Two programs
+
+| | |
+|---|---|
+| `SensusCarPlayReceiver.exe` | talks to the phone, decodes the map and draws it on the driver display. It goes on when the radio closes the app |
+| `SensusCarPlay.exe` | the app with its Qt window: decodes and draws the centre picture, passes on touches, plays and records |
+
+They share a piece of memory ([shared.h](../src/shared.h)): the centre pictures, the finger, the sound both ways, and the state.
+
+## 1. The phone comes to us
+
+[finder.h](../src/finder.h), [wall.h](../src/wall.h)
+
+The cable gives a network between the phone and the radio. Over Bonjour the receiver announces itself as `_airplay._tcp`, looks for the phone's
+CarPlay service, and asks it over HTTP (`/ctrl-int/1/connect`) to connect to our number.
+
+The radio's firewall (Windows Filtering Platform) lets nobody in to an unknown port. Our rules let the phone in to our ports, from 52100
+on, and keep it from port 7000, the car's receiver. The session with the firewall is a dynamic one: the rules are gone when the program ends,
+also after a crash. The door of the car's receiver is shut only if ours is open.
+
+## 2. Pairing and Apple's authentication
+
+[pairing.h](../src/pairing.h), [crypto.c](../src/crypto.c), [chip.h](../src/chip.h)
+
+Pairing is SRP-6a, X25519, Ed25519 and ChaCha20-Poly1305. The keys of paired phones stay in the app's folder.
+
+Then the phone wants a proof that this is a car. The radio has a chip for that, behind the driver `IPD1:`. It gives a certificate and signs 20
+bytes. It has to be left alone for 300 ms while it signs. Neither the certificate nor a signature is ever written to a file.
+
+## 3. The session
+
+[session.h](../src/session.h), [plist.h](../src/plist.h)
+
+An encrypted control line (RTSP with binary property lists), a line for events, a clock, and one stream for each screen and sound. We tell the phone
+of two displays:
+
+| | Size | |
+|---|---|---|
+| centre | 748 × 856 | with a touch screen |
+| driver display | 640 × 480, of which 464 × 370 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+
+With that address the phone chooses the driver display's content itself. Google Maps brings its own picture there, with its information.
+
+## 4. The pictures
+
+[decoder.h](../src/decoder.h), [paint.h](../src/paint.h)
+
+Both streams are H.264 and go through the car's decoder, Renesas OpenMAX IL. The centre picture is drawn with OpenGL ES over the app's Qt window.
+
+## 5. The driver display
+
+[plane.h](../src/plane.h), [dim.h](../src/dim.h)
+
+The car's navigation draws its map into two buffers, and does so whenever it likes. Drawing into the same two flickers. So the display is told to read
+from two buffers of our own: the driver `DTD1:` has the two addresses in its registers `0x1B6` and `0x1B7`. The navigation goes on with
+its own buffers, unseen. This way is aaayd's, from SensusAndroidAutoPlus.
+
+* The registers are changed only if they hold exactly the addresses that the radio's library gives.
+* The car's addresses are put back at the end, after a crash, and at the next start if the program could not do it any more.
+* The map goes away three seconds after the phone was last heard, so that an old map never stays in front of the driver.
+
+According to aaayd, the radio once restarted a few seconds after such a map was switched on, for an unknown reason. We have not seen it.
+
+## 6. The sound
+
+[voice.h](../src/voice.h)
+
+The car gives its loudspeakers to an app that asks for them as a media source. Asked for the microphone as well, it silences the music output, so the
+microphone is opened without asking. That works for Siri. In a phone call it is nearly dead, because the car holds the same call over Bluetooth.
+Then the app asks for it in two other ways. This is still open.
+
+## 7. The car's own CarPlay
+
+[quiet.h](../src/quiet.h)
+
+It waits in vain for the phone and shows "Apple CarPlay connection error" after 20 seconds. `DiPO.exe` has a switch at `0xD03F9` that makes it ignore
+such errors, which it uses itself when it starts anew. We set this byte while a phone is with us, and clear it afterwards. Before that, the
+code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a over 32-bit words). Any other program is left alone.
+
+## What the program writes
+
+Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
+data** deletes them. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
+navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**
