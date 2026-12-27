@@ -41,13 +41,13 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
-| Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). Put aside for now |
+| Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). 0.14.0 looks for the phone in the hotspot and asks it to connect, not tried yet |
 | Sound after the phone is connected again | works in the car with 0.12.0, then a media app; 0.13.0 is in the lowest place again, not tried yet |
 | Play, next and previous buttons of the car | work in the car with 0.12.0; 0.13.0 not tried yet |
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
-part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 was not tried yet.
+part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 and 0.14.0 were not tried yet.
 
 ## Use
 
@@ -112,6 +112,7 @@ does the right thing with those, not that a car behaves like them.
 | `src/main.cpp`, `qml/` | the app: window, centre picture, touch, sound and microphone |
 | `src/bluetooth.cpp`, `bluetooth.h` | the way to CarPlay without a cable, a program of its own |
 | `src/hotspot.h`, `places.h` | the car's hotspot, and our addresses in it |
+| `src/call.h`, `dns.h` | looks for the phone in the hotspot and asks it to connect |
 | `src/shared.h` | the memory the two share |
 | `tests/` | the pretended phone and radio |
 | `host/`, `ihu/`, `tools/` | what is needed to build for the head unit |
@@ -120,7 +121,7 @@ does the right thing with those, not that a car behaves like them.
 
 * **Phone calls.** The microphone is nearly dead while the car holds the same call over Bluetooth. Help is welcome.
 * **Voice apps** such as ChatGPT: see whether the change of 0.7.1 is enough.
-* **Wireless CarPlay.** The car's hotspot lets a computer through to the radio while the car has its internet over Bluetooth. Does it work for the iPhone that gives this internet?
+* **Wireless CarPlay.** Does the car's hotspot let the radio through to the phone, and the phone back to the radio, with the car's own SIM card?
 * **Start by itself** when an iPhone is plugged in.
 * **Steering wheel buttons:** see which of them the car hands to the app. The **reversing camera** and **night mode**.
 * **Other head units.** Tell us your IHU version and the checksum from the line "the radio's CarPlay is another one". Please do not upload files

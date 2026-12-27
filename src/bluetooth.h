@@ -207,14 +207,14 @@ static void tellWifi() {
 }
 static void tellStart() {
     m.start(0x4301);
-    U at=m.open(1); m.word(0,net.name); m.word(1,net.key); m.one(2,channelOf(tries_)); for(U i=0;i<net.ips;i++) m.word(3,net.ip[i]); m.shut(at);
+    U at=m.open(1); m.word(0,net.name); m.word(1,net.key); m.one(2,channelOf(tries_)); for(U i=0;i<net.ips;i++) m.word(3,net.ip[i]); m.one(4,2); m.shut(at);
     m.four(2,net.port); m.word(3,net.mac); m.word(4,net.id); m.word(5,"950.7.1");
     m.send();
     ihu_log(L"[bluetooth] the phone is told to begin: port %u, %u addresses, try %u",net.port,net.ips,tries_+1);
     startedAt=GetTickCount()|1; toldAll=net.all; reach(Started);
 }
-// ready: the hotspot is known and on the air. at: what run() calls there. Without an address that the phone can reach
-// it is not told to begin: it would only be sent the wrong way. As soon as there is one, or another one, it is told.
+// ready: the hotspot is known and on the air. at: what run() calls there. Without an address
+// of ours it is not told to begin. As soon as there is one, or another one, it is told.
 static void lead(bool ready,int at) {
     if(at==2) lived=true;
     if(!open_ || !link.up || link.dead || !link.trusted || at==2) return;

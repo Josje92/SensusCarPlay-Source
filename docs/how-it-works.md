@@ -102,12 +102,15 @@ the phone asks for the Wi-Fi (`0x5702`). All of this was seen in the car. The ra
 it is on (`0x400`), and switches it on. The phone gets name, password and a channel (`0x5703`). The car does not tell the channel. A computer in the hotspot saw 6, so this is told most of the time.
 
 **The session.** With `0x4301` the phone gets our receiver's port, its names, and the private addresses of the radio. The receiver is
-the same as on the cable, but over IPv4, with the firewall rules to match. Bonjour is not used.
+the same as on the cable, but over IPv4, with the firewall rules to match.
 
 **The way to the radio.** The module lets the hotspot's guests through to the radio only while the car has its internet over Bluetooth. Measured in the car with a computer: the radio then has
-a second address, from the phone that gives the internet, and our receiver answers there. The inner address (198.18) never answered. So the phone is told to begin only once there is such an address, and again when it changes.
+a second address, from the phone that gives the internet, and our receiver answers there. The inner address (198.18) never answered. The phone is told such an address when there is one, otherwise the inner one, and again when it changes.
 
-Not known yet: whether this works for the iPhone that gives the internet itself. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
+**The radio goes to the phone** ([call.h](../src/call.h), [dns.h](../src/dns.h), since 0.14.0, not tried in a car). An iPhone has a service `_carplay-ctrl._tcp` and may wait until the receiver asks it there to connect (`GET /ctrl-int/1/connect`), as LIVI and
+mhi2-wireless-carplay do. Multicast may not pass the module, so each address of the hotspot's network (192.168.55.x, as seen in one car) gets an echo and a Bonjour question of its own. The report says who answered.
+
+Not known yet: whether the module lets the radio through to its guests. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
 does not get back.
 
 ## What the program writes

@@ -179,7 +179,7 @@ public:
     if(b.beat!=blueBeat) { blueBeat=b.beat; blueAt=GetTickCount(); }
     if(__atomic_load_n(&b.done,__ATOMIC_ACQUIRE)) blue=2; else if(GetTickCount()-blueAt>15000) { blue=3; shared::area->stop=1; }
     if(blue==1 && running>1) b.stop=1;
-    set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("way",(int)b.way);
+    set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("far",(int)b.far);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
   }
   // The picture of the middle screen: on as long as there is somebody to see it.
@@ -228,7 +228,7 @@ public:
     changedAt=GetTickCount();
     state(1);
     if(!air) return;
-    set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("way",0);
+    set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0); set("far",0);
     wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
     if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
     else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
