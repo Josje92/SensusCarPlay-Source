@@ -60,10 +60,10 @@ static u8 raw[65536],text[65536];
 static U rawSize,textSize;
 static U heardAt;                                         // when the phone last said something
 // ---- what the phone is told, once it asks: filled in by the caller
-struct Net { char name[34],key[66],id[40],mac[18]; u8 number[6]; U port; const char (*ip)[16]; U ips; };
+struct Net { char name[34],key[66],id[40],mac[18]; u8 number[6]; U port; const char (*ip)[16]; U ips,all; };     // all: another number when the addresses are others
 static Net net;
 static bool asksWifi,offered,told_,lived;               // lived: a session has been, so the phone is not called back
-static U toldAt,startedAt,tries_;
+static U toldAt,startedAt,tries_,toldAll,toldChannel;
 // What is to be sent waits here. A frame may be as large as the phone allows on this line, which the
 // library does not tell: in the car it took some hundred bytes and refused 928 with error 18. So a piece that is
 // refused is halved, down to a size that has worked; if that is refused too, the line is full, and it waits.
@@ -198,12 +198,12 @@ static void message(const u8 *b,U n) {
         offered=true; reach(Wanted);
     }
 }
-// The car does not tell its hotspot's channel. It is only a hint for the phone; another try gets another one.
-static U channelOf(U n) { static const u8 list[]={6,1,11,36,149}; return list[n%sizeof list]; }
+// The car does not tell its hotspot's channel. A computer in the hotspot saw 6, so that is told most of the time.
+static U channelOf(U n) { static const u8 list[]={6,6,6,1,6,11,6,36,6}; return list[n%sizeof list]; }
 static void tellWifi() {
     m.start(0x5703); m.word(1,net.name); m.word(2,net.key); m.one(3,2); m.one(4,channelOf(tries_)); m.send();
     ihu_log(L"[bluetooth] the phone is told the hotspot, channel %u",channelOf(tries_));
-    asksWifi=false; told_=true; toldAt=GetTickCount(); reach(Told);
+    asksWifi=false; told_=true; toldAt=GetTickCount(); toldChannel=channelOf(tries_); reach(Told);
 }
 static void tellStart() {
     m.start(0x4301);
@@ -211,16 +211,19 @@ static void tellStart() {
     m.four(2,net.port); m.word(3,net.mac); m.word(4,net.id); m.word(5,"950.7.1");
     m.send();
     ihu_log(L"[bluetooth] the phone is told to begin: port %u, %u addresses, try %u",net.port,net.ips,tries_+1);
-    startedAt=GetTickCount()|1; reach(Started);
+    startedAt=GetTickCount()|1; toldAll=net.all; reach(Started);
 }
-// ready: the hotspot is known and on the air. at: what run() calls there
+// ready: the hotspot is known and on the air. at: what run() calls there. Without an address that the phone can reach
+// it is not told to begin: it would only be sent the wrong way. As soon as there is one, or another one, it is told.
 static void lead(bool ready,int at) {
     if(at==2) lived=true;
     if(!open_ || !link.up || link.dead || !link.trusted || at==2) return;
     const U t=GetTickCount();
     if(asksWifi && ready) { tellWifi(); return; }
+    if(!ready || !net.ips) return;
     if(told_ && !startedAt && (offered || t-toldAt>12000)) { tellStart(); return; }
-    if(startedAt && !lived && (int)(t-startedAt)>(at ? 60000 : 30000) && tries_<8 && ready) { ++tries_; tellWifi(); tellStart(); }
+    if(startedAt && !at && toldAll!=net.all) { ihu_log(L"[bluetooth] our addresses are others now"); tellStart(); return; }
+    if(startedAt && !lived && (int)(t-startedAt)>(at ? 60000 : 30000) && tries_<8) { ++tries_; if(channelOf(tries_)!=toldChannel) tellWifi(); tellStart(); }
 }
 static void messages(const u8 *p,U n) {
     if(n>sizeof text-textSize) { textSize=0; if(n>sizeof text) return; }

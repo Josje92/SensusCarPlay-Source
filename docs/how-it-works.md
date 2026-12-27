@@ -91,12 +91,15 @@ use it is from `bt.c` of SensusAndroidAutoPlus. The phone opens the service, and
 the phone asks for the Wi-Fi (`0x5702`). All of this was seen in the car. The radio refuses to send 928 bytes at once (error 18), so larger messages go in pieces.
 
 **The hotspot.** The car's connectivity module makes it, not the radio. `Telematics.exe` tells its name and password to any program that asks (command `0x40b`), whether
-it is on (`0x400`), and switches it on. The phone gets name, password and a channel (`0x5703`). The car does not tell the channel, so it is a guess, and each new try takes another.
+it is on (`0x400`), and switches it on. The phone gets name, password and a channel (`0x5703`). The car does not tell the channel. A computer in the hotspot saw 6, so this is told most of the time.
 
-**The session.** With `0x4301` the phone gets our receiver's port, its names, and all addresses of the radio. The phone may reach only one of them, or none. The receiver is
+**The session.** With `0x4301` the phone gets our receiver's port, its names, and the private addresses of the radio. The receiver is
 the same as on the cable, but over IPv4, with the firewall rules to match. Bonjour is not used.
 
-Not known yet: whether the module lets a phone in the hotspot through to the radio. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
+**The way to the radio.** The module lets the hotspot's guests through to the radio only while the car has its internet over Bluetooth. Measured in the car with a computer: the radio then has
+a second address, from the phone that gives the internet, and our receiver answers there. The inner address (198.18) never answered. So the phone is told to begin only once there is such an address, and again when it changes.
+
+Not known yet: whether this works for the iPhone that gives the internet itself. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
 does not get back.
 
 ## What the program writes

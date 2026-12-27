@@ -1,12 +1,13 @@
 #pragma once
 // Our own addresses, for the phone, and whether somebody knocks at our door. After net.c of
 // SensusAndroidAutoPlus by aaayd (GPL-3.0). The hotspot is made by another box in the car, so the phone may
-// reach only one of our addresses: it is told all of them. The report gets only what kind they are.
+// reach us only while the car has its internet through the radio, over Bluetooth: seen in the car, the private
+// address the radio has then answers from the hotspot, the inner one never does. The report gets only what kind they are.
 namespace places {
 using u8=unsigned char; using U=unsigned;
 enum { Most=4 };
 static char ours[Most][16];
-static U count;
+static U count,way,all;                                  // way: how many of them, the first ones, a phone may reach; all: changes with them
 static U (*adapters)(void*,U*),(*links)(void*,U*,int);
 static bool parse(const char *t,U &ip) {
     U out=0;
@@ -25,10 +26,10 @@ static bool inner(U a) { return a>>16==0xc612; }                                
 static void look() {
     static u8 b[16384]; static U seen;
     if(!adapters) { HANDLE d=LoadLibraryW(L"iphlpapi.dll"); if(d) { *(void**)&adapters=(void*)GetProcAddressW(d,L"GetAdaptersInfo"); *(void**)&links=(void*)GetProcAddressW(d,L"GetTcpTable"); } }
-    U size=sizeof b,sum=1;
-    count=0;
-    if(!adapters || adapters(b,&size)) return;
-    // Private ones with a way out first, then the car's inner network, others, and those without a way out
+    U size=sizeof b,sum=1,any=0;
+    count=way=0;
+    if(!adapters || adapters(b,&size)) { all=0; return; }
+    // Private ones first, those with a way out before the others; the car's inner network last
     for(int kind=0;kind<4;kind++) {
         int left=24;
         for(const u8 *a=b;a && left--;a=*(u8 *const*)(const void*)a) {
@@ -36,13 +37,15 @@ static void look() {
             const char *text=(const char*)a+0x1b0;
             if(!parse(text,own) || own>>24==127 || own>>16==0xa9fe) continue;
             parse((const char*)a+0x1d8,gate);
-            const int k=inner(own) ? 1 : !gate ? 3 : guests(own) ? 0 : 2;
+            const int k=inner(own) ? 3 : !guests(own) ? 2 : gate ? 0 : 1;
             if(k!=kind || count>=Most) continue;
             U n=0; while(n<15 && text[n]) { ours[count][n]=text[n]; n++; }
             ours[count++][n]=0;
             sum=sum*31+own;
+            if(k<2) { ++way; any+=own*2654435761u; }
         }
     }
+    all=any;
     if(sum!=seen) {
         seen=sum;
         ihu_log(L"[places] addresses of ours: %u",count);

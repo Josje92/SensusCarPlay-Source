@@ -19,7 +19,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 0.11.0");
+    ihu_log(L"[bluetooth] SensusCarPlay 0.11.1");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
@@ -34,14 +34,14 @@ extern "C" int ihu_main(void) {
         b.step=blue::best; b.error=blue::code; b.tries=blue::tries_; b.hotspot=hotspot::state(); b.devices=hotspot::devices; b.beat=GetTickCount()-begun+1;
         if(lookAt && (int)(GetTickCount()-lookAt)<1000) return;
         lookAt=GetTickCount()|1;
-        places::look(); net.ips=places::count;
+        places::look(); net.ips=places::way; net.all=places::all; b.way=places::way;
         unsigned half,up;
         places::knocks(net.port,half,up);
         if(half!=begunSeen || up!=upSeen) { begunSeen=half; upSeen=up; ihu_log(L"[places] at our door: %u begun and not finished, %u open",half,up); }
         if(half) b.knocks|=1;
         if(up) b.knocks|=2;
     },[&]{
-        if(!hotspot::ready() || !net.ips) return false;
+        if(!hotspot::ready()) return false;
         if(!net.name[0]) { memcpy(net.name,hotspot::name,sizeof net.name); memcpy(net.key,hotspot::key,sizeof net.key); }
         return true;
     },[&]{ return status.now ? 2 : status.joined ? 1 : 0; });

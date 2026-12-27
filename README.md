@@ -41,12 +41,12 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
-| Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, and asks for the Wi-Fi. The **Wireless test** of 0.11.0 answers that and goes on to the picture, not tried yet |
+| Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It has not reached the receiver yet: 0.11.0 told it an address it cannot reach. 0.11.1 changes that, not tried yet |
 | Other cars and IHU versions | not tried |
 
 The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) has
 so far been tested on a computer only. The Bluetooth
-part of the wireless test was tried in the car with 0.10.1, the Wi-Fi part of 0.11.0 was not.
+part of the wireless test was tried in the car with 0.10.1 and 0.11.0, the changes of 0.11.1 were not.
 
 ## Use
 
@@ -119,7 +119,7 @@ does the right thing with those, not that a car behaves like them.
 
 * **Phone calls.** The microphone is nearly dead while the car holds the same call over Bluetooth. Help is welcome.
 * **Voice apps** such as ChatGPT: see whether the change of 0.7.1 is enough.
-* **Wireless CarPlay.** Does the car's hotspot let the phone through to the radio? It is made by another box in the car.
+* **Wireless CarPlay.** The car's hotspot lets a computer through to the radio while the car has its internet over Bluetooth. Does it work for the iPhone that gives this internet?
 * **Start by itself** when an iPhone is plugged in.
 * **Steering wheel buttons**, the **reversing camera** and **night mode**.
 * **Other head units.** Tell us your IHU version and the checksum from the line "the radio's CarPlay is another one". Please do not upload files
