@@ -74,8 +74,12 @@ microphone is opened without asking. That works for Siri. In a phone call it is 
 Then the app asks for it in two other ways. This is still open.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
-registered as a media app since 0.12.0 (`Category = 1`), as SensusAndroidAutoPlus is, and a refused request is repeated in other ways; the report says which one helped.
+registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
 To such an app the car's Qt also hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
+
+**Calls** are still open. The iPhone says `disableBluetooth` at the start of each session, but the car keeps its own Bluetooth connection, and in
+a call it treats the call as its own. Which function of the radio lets go of the phone is not known. `src/names.h` writes the names of its
+Bluetooth functions to `names.txt`, once, without calling any.
 
 ## 7. The car's own CarPlay
 
@@ -111,10 +115,3 @@ does not get back.
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
 data** deletes them. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
 navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**
-
-## The second tile
-
-The home screen has one place for each kind of app, and an app has one kind. SensusCarPlay is a media app, for the sound and the
-buttons. `SensusCarPlay Tile` (package 0x000000EA, `src/door.cpp`) is a small app of the kind "other". When its place opens, it asks the
-car's app manager to open SensusCarPlay (`RequestActivateQtApplication`, as SPAppstore by aaayd does) and shows nothing of the phone itself.
-**Not tried in a car yet.**

@@ -7,11 +7,19 @@ static unsigned begun;
 #include "bluetooth.h"
 #include "hotspot.h"
 #include "places.h"
+#include "names.h"
 extern "C" int ihu_main(void) {
     static wchar_t base[260],file[320];
     int n=(int)GetModuleFileNameW(0,base,260);
     for(int level=0;level<2;level++) { if(level) n--; while(n>0 && base[n-1]!=L'\\') n--; }
     base[n]=0;
+    if(ihu_cmdline && *ihu_cmdline=='n') {                // only the names, once: see names.h
+        check::path(file,base,L"names.txt");
+        ihu_log_to_file(file);
+        begun=GetTickCount();
+        names::run();
+        return 0;
+    }
     SetLastError(0);
     CreateMutexW(0,FALSE,L"SensusCarPlayBluetoothRun");
     if(GetLastError()==183) return 1;
@@ -19,7 +27,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 0.12.1");
+    ihu_log(L"[bluetooth] SensusCarPlay 0.13.0");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;

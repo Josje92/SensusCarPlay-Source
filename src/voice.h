@@ -210,8 +210,8 @@ static DWORD run(void*) {
         if(before!=turnSeen) asks=0;
         if(again) { again=0; asks=0; if(!wanted && area->sound[0].on) wanted=true; }
         if(failed>5) { drop(0); drop(1); area->soundError=2; Sleep(500); continue; }
-        // Every 2 seconds, then every 5, for a minute: the phone plays, and nobody hears it.
-        if(wanted && !ours && asks<16 && (!asks || GetTickCount()-askedAt>(asks<8 ? 2000u : 5000u))) { request(++asks); askedAt=GetTickCount(); }
+        // Every second until each way was tried, then every 2 and every 5, for a minute: the phone plays, and nobody hears it.
+        if(wanted && !ours && asks<16 && (!asks || GetTickCount()-askedAt>(asks<4 ? 1000u : asks<8 ? 2000u : 5000u))) { request(++asks); askedAt=GetTickCount(); }
         if(apart()) {
             const int t=another();
             if(!t || !playOn(t)) apartFailed=true;

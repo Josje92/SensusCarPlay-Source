@@ -93,17 +93,4 @@ asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(400, 
 root.setProperty('playing', 0)
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not problems, (asked, problems)
-# The second tile
-view.setSource(QUrl.fromLocalFile(str(base/'qml/door.qml')))
-root = view.rootObject(); taps = []
-root.touched.connect(lambda: taps.append(1))
-for key, value in zip(('placeX', 'placeY', 'placeWidth', 'placeHeight'), (10, 200, 748, 397)):
-    root.setProperty(key, value)
-for say in range(4):
-    root.setProperty('say', say); QTest.qWait(40)
-    t = find(root, 'text')
-    assert t.property('text') and t.height() < 300, say
-    view.grabWindow().save(str(base/f'out/door-{say}.png'))
-QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 400))
-assert taps == [1] and not problems, (taps, problems)
 print('OK')

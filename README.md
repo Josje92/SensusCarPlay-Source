@@ -42,13 +42,12 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
 | Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). Put aside for now |
-| Sound after the phone is connected again | works in the car since 0.12.0 |
-| Play, next and previous buttons of the car | work in the car since 0.12.0 |
-| A second tile in the place for other apps (`door.conf`) | new, not tried in the car yet |
+| Sound after the phone is connected again | works in the car with 0.12.0, then a media app; 0.13.0 is in the lowest place again, not tried yet |
+| Play, next and previous buttons of the car | work in the car with 0.12.0; 0.13.0 not tried yet |
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
-part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. The second tile was not tried yet.
+part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 was not tried yet.
 
 ## Use
 

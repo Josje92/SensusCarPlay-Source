@@ -654,6 +654,10 @@ bool Line::handle(const Request &r) {
         if(p.open(r.body,r.size)) p.text(p.get(p.root(),"type"),t,sizeof t);
         wide(wt,t,plist::length(t));
         ihu_log(L"[control] the phone says %s",wt);
+        if(plist::length(t)==16 && !memcmp(t,"disableBluetooth",16)) {               // not done yet: how to ask the car for it is not known
+            char id[40]={}; p.text(p.get(p.get(p.root(),"params"),"deviceID"),id,sizeof id);
+            ihu_log(L"[control]   for an address of %u characters, %s",plist::length(id),!memcmp(id,macText,sizeof macText) ? L"the one we gave" : L"another than we gave");
+        }
     }
     return answer(line,c,r,200,0,0,0);
 }
