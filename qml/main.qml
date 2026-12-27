@@ -44,15 +44,25 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
-    // The Bluetooth test: 1 it works, 2 it is over, 3 it broke off
+    // CarPlay without a cable: 1 it works, 2 it is over, 3 it broke off. How far it came over Bluetooth;
+    // the car's hotspot: 1 ready, 2 not told, 3 it does not go on; knocks: 1 our answer is lost, 2 the phone got through
     property int blue: 0
     property int blueStep: 0
     property int blueError: 0
-    property string blueGuide: blue===1 ? (blueStep<2 ? "Bluetooth test: starting." : blueStep===2 ? "Bluetooth test: remove the car from the iPhone’s Bluetooth list, then pair it again. This takes up to 5 minutes." : "Bluetooth test: the iPhone is talking to us. Please wait.") :
-        (blue===3 ? "Bluetooth test: it stopped unexpectedly." :
-         blueStep<2 ? "Bluetooth test: the car did not let us in, error "+blueError+"." : blueStep===2 ? "Bluetooth test: the iPhone did not come." :
-         blueStep<5 ? "Bluetooth test: the iPhone came, but did not accept us." : blueStep===5 ? "Bluetooth test: the iPhone accepted us, but not the signature." :
-         blueStep===6 ? "Bluetooth test: the iPhone accepted us, but did not ask for CarPlay." : "Bluetooth test: success, the iPhone asks for wireless CarPlay.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick.")
+    property int hotspot: 0
+    property int knocks: 0
+    property string blueGuide: "Wireless test: "+(blue===1 ?
+        (now ? (mainPictures ? "it works, CarPlay runs without a cable." : "the iPhone is connected, waiting for the picture.") : live ? "the iPhone disconnected. It may come again." : joined ? "the iPhone has reached us over Wi-Fi. Unlock it and allow CarPlay." :
+         blueStep<2 ? "starting." : blueStep===2 ? "on the iPhone turn Bluetooth off and on. If nothing happens in a minute, remove the car there and pair it again." :
+         blueStep<7 ? "the iPhone is talking to us. Please wait." :
+         blueStep===7 ? (hotspot===2 || hotspot===3 ? "please open the car’s Wi-Fi hotspot settings and turn the hotspot on." : "the iPhone wants the Wi-Fi, getting the car’s hotspot ready.") :
+         "the iPhone was given the hotspot. Allow CarPlay on it and wait.") :
+        (mainPictures ? "success, CarPlay ran without a cable." : live ? "the iPhone connected, but no picture came." : joined ? "the iPhone reached us over Wi-Fi, but did not finish." :
+         blue===3 ? "it stopped unexpectedly." :
+         blueStep<2 ? "the car did not let us in, error "+blueError+"." : blueStep===2 ? "the iPhone did not come." :
+         blueStep<5 ? "the iPhone came, but did not accept us." : blueStep===5 ? "the iPhone accepted us, but not the signature." :
+         blueStep===6 ? "the iPhone accepted us, but did not ask for CarPlay." : blueStep===7 ? "the car did not give us its hotspot." :
+         knocks===1 ? "the iPhone called us over Wi-Fi, but our answer did not get back." : "the iPhone was given the hotspot, but did not reach us.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick."))
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
     onRunningChanged: sure=0
     signal wantsFullScreen()
@@ -95,7 +105,7 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.10.1"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.11.0"
         }
         Text {
             id: help
@@ -137,10 +147,10 @@ Item {
                     color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                     Text {
                         anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
-                        text: index===3 ? (blue===1 ? "Stop test" : "Bluetooth test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
+                        text: index===3 ? (blue===1 ? "Stop test" : "Wireless test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
                     }
                     MouseArea { id: tap; anchors.fill: parent; 
-                        enabled: index===3 ? running!==1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1)
+                        enabled: index===3 ? running!==1 || blue===1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1)
                         onClicked: {
                             if(index===3) root.probe(5);
                             else if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);

@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.exceptions import InvalidTag
 import re
 host, work = sys.argv[1:3]
+HOME, KIND = ('127.0.0.1', socket.AF_INET) if os.environ.get('FOUR') else ('::1', socket.AF_INET6)    # FOUR: over IPv4, as through the car's hotspot
 raw = lambda k: k.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 sha = lambda *p: hashlib.sha512(b''.join(p)).digest()
 hkdf = lambda key, salt, info: HKDF(hashes.SHA512(), 32, salt.encode(), info.encode()).derive(key)
@@ -31,7 +32,7 @@ def untlv(b):
     return o
 class Line:
     def __init__(s, port):
-        s.s = socket.create_connection(('::1', port)); s.s.settimeout(8); s.k = None; s.box = s.plain = b''; s.cseq = 0
+        s.s = socket.create_connection((HOME, port)); s.s.settimeout(8); s.k = None; s.box = s.plain = b''; s.cseq = 0
     def on(s, write, read): s.k = (ChaCha20Poly1305(write), ChaCha20Poly1305(read)); s.i = s.o = 0
     def send(s, b, pieces=0):
         if s.k:
@@ -111,7 +112,7 @@ def picture(size):
     p = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'packet=pos,size', '-of', 'csv=p=0', f]).decode().split()
     return box, [b[int(q):int(q)+int(s)] for s, q in (x.strip(',').split(',') for x in p)]
 def stream(port, z, id, size, spoil=False):
-    s = socket.create_connection(('::1', port)); key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key'))
+    s = socket.create_connection((HOME, port)); key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key'))
     box, pics = picture(size); head = lambda n, op: struct.pack('<IB', n, op)+os.urandom(123)
     b = head(len(box)-8, 1)+box[8:]
     for i, p in enumerate(pics):
@@ -138,7 +139,7 @@ try:
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)
-    t = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); t.bind(('::1', 0)); t.settimeout(5)
+    t = socket.socket(KIND, socket.SOCK_DGRAM); t.bind((HOME, 0)); t.settimeout(5)
     s = l.ask('SETUP', '/1', {'timingPort': t.getsockname()[1], 'features': ['viewAreas', 'altScreen'], 'name': 'Private Name', 'keepAliveLowPower': True}, pieces=11)
     assert 'altScreen' in s['enabledFeatures'] and s['keepAlivePort']
     q, a = t.recvfrom(99); assert len(q) == 32 and q[1] == 210 and a[1] == s['timingPort']; now = 0xEE00000012345678
@@ -168,8 +169,8 @@ try:
     # Music: two channels, highest byte first. The third packet is lost, the fifth comes twice.
     def sound(port, id, n, seq, value, count):
         key = ChaCha20Poly1305(hkdf(z, f'DataStream-Salt{id}', 'DataStream-Output-Encryption-Key')); h = struct.pack('>BBHI4s', 128, 96, seq, 1000+n*count, b'ssrc')
-        body = struct.pack(f'>{count}h', *[value+i for i in range(count)]); c = struct.pack('<Q', n); u.sendto(h+key.encrypt(bytes(4)+c, body, h[4:])+c, ('::1', port))
-    u = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM); u.bind(('::1', 0)); u.settimeout(5)
+        body = struct.pack(f'>{count}h', *[value+i for i in range(count)]); c = struct.pack('<Q', n); u.sendto(h+key.encrypt(bytes(4)+c, body, h[4:])+c, (HOME, port))
+    u = socket.socket(KIND, socket.SOCK_DGRAM); u.bind((HOME, 0)); u.settimeout(5)
     for n in (0, 1, 3, 4, 4): sound(m[1]['dataPort'], 9, n, (65534+n) & 65535, -300+1000*n, 704)
     time.sleep(.4); f = l.ask('POST', '/feedback')['streams'][0]
     assert f['streamConnectionID'] == 9 and f['sampleRate'] == 44100 and 1000 <= f['sampleTime'] < 60000 and f['timestamp'] % 2**64 > now, f

@@ -1,5 +1,6 @@
 #pragma once
-// Sockets over IPv6: the radio's ws2.dll, or those of the test's computer.
+// Sockets: the radio's ws2.dll, or those of the test's computer. Over IPv6 on the cable, over IPv4
+// through the car's hotspot.
 #ifdef HOST
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -13,20 +14,24 @@ namespace sock {
 using S=long;
 enum : long { None=-1 };
 struct Address { alignas(4) unsigned char b[28]; };       // sockaddr_in6
+static bool four;                                         // IPv4: set before the first socket
+static unsigned size() { return four ? 16 : 28; }
+// From the same machine?
+static bool same(const Address &a,const Address &b) { return four ? !memcmp(a.b+4,b.b+4,4) : !memcmp(a.b+8,b.b+8,16); }
 static void setPort(Address &a,unsigned port) { a.b[2]=(unsigned char)(port>>8); a.b[3]=(unsigned char)port; }
 #ifdef HOST
 static int fault() { return errno; }
 static bool start() { return true; }
-static S raw(bool udp) { return ::socket(AF_INET6,udp?SOCK_DGRAM:SOCK_STREAM,0); }
-static Address any() { Address a={}; a.b[0]=28; a.b[1]=AF_INET6; return a; }
+static S raw(bool udp) { return ::socket(four?AF_INET:AF_INET6,udp?SOCK_DGRAM:SOCK_STREAM,0); }
+static Address any() { Address a={}; a.b[0]=(unsigned char)size(); a.b[1]=four?AF_INET:AF_INET6; return a; }
 static void close(S s) { if(s!=None) ::close((int)s); }
-static bool bind(S s,const Address &a) { int one=1; ::setsockopt((int)s,SOL_SOCKET,SO_REUSEADDR,&one,4); return !::bind((int)s,(const sockaddr*)a.b,28); }
+static bool bind(S s,const Address &a) { int one=1; ::setsockopt((int)s,SOL_SOCKET,SO_REUSEADDR,&one,4); return !::bind((int)s,(const sockaddr*)a.b,size()); }
 static bool listen(S s) { return !::listen((int)s,4); }
 static S accept(S s,Address &a) { socklen_t n=28; return ::accept((int)s,(sockaddr*)a.b,&n); }
 static int receive(S s,void *to,unsigned n) { return (int)::recv((int)s,to,n,0); }
 static int put(S s,const void *p,unsigned n) { return (int)::send((int)s,p,n,0); }
 static int receiveFrom(S s,void *to,unsigned n,Address &a) { socklen_t k=28; return (int)::recvfrom((int)s,to,n,0,(sockaddr*)a.b,&k); }
-static int sendTo(S s,const void *p,unsigned n,const Address &a) { return (int)::sendto((int)s,p,n,0,(const sockaddr*)a.b,28); }
+static int sendTo(S s,const void *p,unsigned n,const Address &a) { return (int)::sendto((int)s,p,n,0,(const sockaddr*)a.b,size()); }
 static void room(S s) { int n=65536; ::setsockopt((int)s,SOL_SOCKET,SO_RCVBUF,&n,4); }
 static void direct(S s) { int one=1; ::setsockopt((int)s,IPPROTO_TCP,TCP_NODELAY,&one,4); }
 // ready[i] is set for each socket that has something. 0: nothing came.
@@ -71,16 +76,16 @@ static bool start() {
     if(e) ihu_log(L"[net] sockets: %d",e);
     return !e;
 }
-static S raw(bool udp) { return (S)api.open(23,udp?2:1,udp?17:6); }
-static Address any() { Address a={}; a.b[0]=23; return a; }
+static S raw(bool udp) { return (S)api.open(four?2:23,udp?2:1,udp?17:6); }
+static Address any() { Address a={}; a.b[0]=four?2:23; return a; }
 static void close(S s) { if(s!=None) api.close((unsigned)s); }
-static bool bind(S s,const Address &a) { return !api.bind((unsigned)s,a.b,28); }
+static bool bind(S s,const Address &a) { return !api.bind((unsigned)s,a.b,(int)size()); }
 static bool listen(S s) { return !api.listen((unsigned)s,4); }
 static S accept(S s,Address &a) { int n=28; return (S)api.accept((unsigned)s,a.b,&n); }
 static int receive(S s,void *to,unsigned n) { return api.recv((unsigned)s,to,(int)n,0); }
 static int put(S s,const void *p,unsigned n) { return api.send((unsigned)s,p,(int)n,0); }
 static int receiveFrom(S s,void *to,unsigned n,Address &a) { int k=28; return api.from((unsigned)s,to,(int)n,0,a.b,&k); }
-static int sendTo(S s,const void *p,unsigned n,const Address &a) { return api.to((unsigned)s,p,(int)n,0,a.b,28); }
+static int sendTo(S s,const void *p,unsigned n,const Address &a) { return api.to((unsigned)s,p,(int)n,0,a.b,(int)size()); }
 static void room(S s) { const int n=65536; if(s!=None) api.option((unsigned)s,0xffff,0x1002,&n,4); }
 static void direct(S s) { const int one=1; api.option((unsigned)s,6,1,&one,4); }
 struct Set { unsigned count,s[64]; };
@@ -102,7 +107,7 @@ static S connect(const Address &to,unsigned from,unsigned ms) {
     unsigned on=1;
     if(!bind(s,a)) { close(s); return None; }
     api.control((unsigned)s,(long)0x8004667e,&on);
-    if(api.connect((unsigned)s,to.b,28)) {
+    if(api.connect((unsigned)s,to.b,(int)size())) {
         const int e=fault();
         Set done={1,{(unsigned)s}},bad={1,{(unsigned)s}};
         const int t[2]={(int)(ms/1000),(int)(ms%1000*1000)};

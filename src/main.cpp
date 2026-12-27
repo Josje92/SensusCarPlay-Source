@@ -160,7 +160,9 @@ public:
     auto &b=shared::area->blue;
     if(blue!=1) { if(blue || !b.beat || b.done) return; blue=1; blueAt=GetTickCount(); }      // one that an earlier window has started
     if(b.beat!=blueBeat) { blueBeat=b.beat; blueAt=GetTickCount(); }
-    if(__atomic_load_n(&b.done,__ATOMIC_ACQUIRE)) blue=2; else if(GetTickCount()-blueAt>15000) blue=3;
+    if(__atomic_load_n(&b.done,__ATOMIC_ACQUIRE)) blue=2; else if(GetTickCount()-blueAt>15000) { blue=3; shared::area->stop=1; }
+    if(blue==1 && running>1) b.stop=1;
+    set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
   }
   // The picture of the middle screen: on as long as there is somebody to see it.
@@ -177,17 +179,9 @@ public:
     if(what==2) { set("exported",(int)stick::run(g_base)); return; }
     if(what==3) { if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
-      if(!shared::area || running==1) return;
-      auto &b=shared::area->blue;
-      if(blue==1) { b.stop=1; return; }
-      memset(&b,0,sizeof b); blueBeat=0;
-      wchar_t path[320];
-      wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
-      set("exported",0); set("blueStep",0); set("blueError",0);
-      if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
-      else { ihu_log(L"[host] the Bluetooth test did not start, error %u",GetLastError()); blue=3; }
-      set("blue",blue);
-      return;
+      if(!shared::area) return;
+      if(blue==1) { shared::area->blue.stop=1; return; }
+      if(running==1) return;
     }
     if(blue==1) return;
     if(what==4) {
@@ -201,18 +195,27 @@ public:
       set("wiped",left ? 2 : 1);
       return;
     }
-    if(what!=1 || running==1) return;
+    if((what!=1 && what!=5) || running==1) return;
+    const bool air=what==5;
     set("wiped",0); blue=0; set("blue",0);
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
     shared::area->status=check::Status{};
+    memset(&shared::area->blue,0,sizeof shared::area->blue); memset(&shared::area->air,0,sizeof shared::area->air); blueBeat=0;
+    shared::area->air.on=air;
     seen=check::Status{};
     publish();
     wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
     if(!ihu_spawn(path,0)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
     changedAt=GetTickCount();
     state(1);
+    if(!air) return;
+    set("blueStep",0); set("blueError",0); set("hotspot",0); set("knocks",0);
+    wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
+    if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
+    else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
+    set("blue",blue);
   }
   void begin() {
     set("nativeHost",1);

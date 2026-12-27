@@ -71,10 +71,11 @@ static unsigned openWall() {
     if(e) return e;
     auto add=[&](const wall::Guid &layer,unsigned protocol,bool local,unsigned first,unsigned count,bool allow) { const unsigned now=wall::rule(layer,protocol,local,first,count,allow); if(!e) e=now; };
     const unsigned first=session::port[0];
-    add(wall::In6,6,true,first,session::Clock,true);
-    add(wall::In6,17,true,first+session::Clock,session::Doors-session::Clock,true);
-    add(wall::Out6,17,true,first+session::Clock,session::Doors-session::Clock,true);
-    add(wall::Out6,6,true,finder::FirstPort,finder::Ports,true);
+    const wall::Guid &in=sock::four ? wall::In4 : wall::In6,&out=sock::four ? wall::Out4 : wall::Out6;
+    add(in,6,true,first,session::Clock,true);
+    add(in,17,true,first+session::Clock,session::Doors-session::Clock,true);
+    add(out,17,true,first+session::Clock,session::Doors-session::Clock,true);
+    if(!sock::four) add(out,6,true,finder::FirstPort,finder::Ports,true);
     wall::lets=!e;
     if(!wall::lets) return e;                             // or we would only shut ourselves out
     add(wall::In6,6,true,7000,1,false);
@@ -94,10 +95,11 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.10.1");
+    ihu_log(L"[receiver] SensusCarPlay 0.11.0");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
-    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=0; shared::area->status=status; }
+    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
+    if(sock::four) ihu_log(L"[receiver] without a cable");
     if(status.problem) ;
     else if(!sock::start()) status.problem=1;
     else if(!pairing::begin() || !selfTest()) status.problem=2;
@@ -113,12 +115,21 @@ extern "C" int ihu_main(void) {
         hw::source={mapOver,mapPaused,mapPeek,mapPop,mapWant};
         finder::status=&status; finder::door=session::port[session::Control];
         DWORD (*const work[4])(void*)={finder::run,hw::run,dim::run,quiet::run};
-        for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
+        if(sock::four) {
+            // The phone hears of us over Bluetooth, from the other program.
+            auto &a=shared::area->air;
+            a.port=session::port[session::Control];
+            memcpy(a.id,pairing::me.id,sizeof a.id); memcpy(a.mac,session::macText,sizeof a.mac); memcpy(a.number,pairing::me.mac,6);
+            __atomic_store_n(&a.known,1u,__ATOMIC_RELEASE);
+        }
+        // On the cable the phone is looked for in Bonjour.
+        for(int i=sock::four;i<4;i++) if(!(thread[i]=CreateThread(0,0,work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         while(!shared::area->stop) {
             // A finger must not wait.
             session::step(status.now ? 10 : 100);
             const unsigned t=GetTickCount();
             finder::joined=session::lines[0].line!=sock::None || session::lines[1].line!=sock::None || session::lines[2].line!=sock::None;
+            if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
             status.step=status.now ? StepLive : status.joined ? StepJoined : status.phone ? StepPhone : StepWait;

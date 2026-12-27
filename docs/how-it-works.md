@@ -81,18 +81,23 @@ It waits in vain for the phone and shows "Apple CarPlay connection error" after 
 such errors, which it uses itself when it starts anew. We set this byte while a phone is with us, and clear it afterwards. Before that, the
 code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a over 32-bit words). Any other program is left alone.
 
-## 8. The Bluetooth test
+## 8. Without a cable
 
-[bluetooth.h](../src/bluetooth.h)
+[bluetooth.h](../src/bluetooth.h), [hotspot.h](../src/hotspot.h), [places.h](../src/places.h)
 
-For CarPlay without a cable an iPhone looks for a service in the car's Bluetooth, `00000000-deca-fade-deca-deafdecacaff`. The radio does not use
-the Bluetooth of Windows CE (`btdrt.dll`) but a driver of its own, with `btapi4.dll` in front of it. Each program has its own services there, and they are gone
-when the program ends. How to use it is from `bt.c` of SensusAndroidAutoPlus.
+**Bluetooth.** An iPhone looks for a service in the car's Bluetooth, `00000000-deca-fade-deca-deafdecacaff`. The radio does not use the Bluetooth of Windows CE
+(`btdrt.dll`) but a driver of its own, with `btapi4.dll` in front of it. Each program has its own services there, and they are gone when the program ends. How to
+use it is from `bt.c` of SensusAndroidAutoPlus. The phone opens the service, and they speak iAP2: who we are, the proof of the car's chip, then
+the phone asks for the Wi-Fi (`0x5702`). All of this was seen in the car. The radio refuses to send 928 bytes at once (error 18), so larger messages go in pieces.
 
-The test adds that service and one that says "CarPlay", for five minutes at most. If a phone opens it, they speak iAP2: who we are, the
-proof of the car's chip, and then the phone should offer CarPlay (`0x4300`) or ask for the Wi-Fi (`0x5702`). There the test ends. In the car an iPhone came as
-soon as it was paired anew, and accepted us as an accessory with wireless CarPlay, made-up Bluetooth address included. Then the radio refused to send 928 bytes at once
-(error 18), so larger messages now go in pieces. Not known yet: whether the phone accepts the proof over Bluetooth.
+**The hotspot.** The car's connectivity module makes it, not the radio. `Telematics.exe` tells its name and password to any program that asks (command `0x40b`), whether
+it is on (`0x400`), and switches it on. The phone gets name, password and a channel (`0x5703`). The car does not tell the channel, so it is a guess, and each new try takes another.
+
+**The session.** With `0x4301` the phone gets our receiver's port, its names, and all addresses of the radio. The phone may reach only one of them, or none. The receiver is
+the same as on the cable, but over IPv4, with the firewall rules to match. Bonjour is not used.
+
+Not known yet: whether the module lets a phone in the hotspot through to the radio. The report says whether connections were begun at our door and not finished, which would mean that the phone reaches us but our answer
+does not get back.
 
 ## What the program writes
 

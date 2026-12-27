@@ -41,11 +41,12 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
-| Wireless CarPlay | not there. The **Bluetooth test** finds out whether an iPhone would start it: in the car it opened our service and accepted who we are, the proof of the chip is still to be tried |
+| Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, and asks for the Wi-Fi. The **Wireless test** of 0.11.0 answers that and goes on to the picture, not tried yet |
 | Other cars and IHU versions | not tried |
 
 The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) has
-so far been tested on a computer only. Of the Bluetooth test, 0.10.0 was tried in the car, 0.10.1 was not.
+so far been tested on a computer only. The Bluetooth
+part of the wireless test was tried in the car with 0.10.1, the Wi-Fi part of 0.11.0 was not.
 
 ## Use
 
@@ -108,7 +109,8 @@ does the right thing with those, not that a car behaves like them.
 |---|---|
 | `src/receiver.cpp` | the receiver: session, map, driver display, firewall. A program without Qt |
 | `src/main.cpp`, `qml/` | the app: window, centre picture, touch, sound and microphone |
-| `src/bluetooth.cpp` | the Bluetooth test, a program of its own |
+| `src/bluetooth.cpp`, `bluetooth.h` | the way to CarPlay without a cable, a program of its own |
+| `src/hotspot.h`, `places.h` | the car's hotspot, and our addresses in it |
 | `src/shared.h` | the memory the two share |
 | `tests/` | the pretended phone and radio |
 | `host/`, `ihu/`, `tools/` | what is needed to build for the head unit |
@@ -117,8 +119,7 @@ does the right thing with those, not that a car behaves like them.
 
 * **Phone calls.** The microphone is nearly dead while the car holds the same call over Bluetooth. Help is welcome.
 * **Voice apps** such as ChatGPT: see whether the change of 0.7.1 is enough.
-* **Wireless CarPlay.** First the Bluetooth test has to show that an iPhone opens our service and accepts the car's chip there. Then it has to get onto the
-  car's hotspot and from there to the app.
+* **Wireless CarPlay.** Does the car's hotspot let the phone through to the radio? It is made by another box in the car.
 * **Start by itself** when an iPhone is plugged in.
 * **Steering wheel buttons**, the **reversing camera** and **night mode**.
 * **Other head units.** Tell us your IHU version and the checksum from the line "the radio's CarPlay is another one". Please do not upload files

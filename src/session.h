@@ -694,7 +694,7 @@ static void step(unsigned ms) {
     for(unsigned i=Alive;i<Doors;i++) for(unsigned k=0;ready[i] && k<16;k++) {
         Address a;
         const int got=sock::receiveFrom(door[i],junk,sizeof junk,a);
-        if(got>0 && i>=Sound && i<Sound+4) { if(owner && !memcmp(a.b+8,owner->from.b+8,16)) { heard=GetTickCount(); ++status->audio; if(!((i-Sound)&1)) sounds[(i-Sound)/2].packet(junk,(unsigned)got); } }
+        if(got>0 && i>=Sound && i<Sound+4) { if(owner && sock::same(a,owner->from)) { heard=GetTickCount(); ++status->audio; if(!((i-Sound)&1)) sounds[(i-Sound)/2].packet(junk,(unsigned)got); } }
         // What else has come in the meantime, or the radio throws it away
         if(sock::wait(&door[i],1,&ready[i],0)<=0) break;
     }

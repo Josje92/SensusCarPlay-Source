@@ -31,6 +31,7 @@ unsigned sign(const u8 d[20],u8 *to,unsigned room) {
 int main(int,char **a) {
     static check::Status s; signal(SIGPIPE,SIG_IGN);
     dir=a[1];
+    sock::four=getenv("FOUR")!=0;
     if(!pairing::begin() || !session::openDoors()) return 2;
     shared::area=new shared::Area(); shared::clear();
     session::begin(s);

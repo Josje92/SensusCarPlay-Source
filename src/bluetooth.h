@@ -1,8 +1,8 @@
 #pragma once
-// Would an iPhone start CarPlay without a cable here? It looks for a service of a known number in
-// the car's Bluetooth. This adds that service for some minutes, and when a phone opens it, tells who
-// we are and gives the proof of the car's chip, up to the point where the phone asks for a Wi-Fi.
-// That is not answered: this is only a test, and it notes how far it came.
+// CarPlay without a cable begins over Bluetooth. An iPhone looks for a service of a known number in
+// the car's Bluetooth. This adds that service, and when a phone opens it, tells who we are, gives
+// the proof of the car's chip, and then the car's hotspot (hotspot.h) and where our receiver
+// listens (places.h). The rest is between the phone and the receiver. It is a test: how far it came is noted.
 //
 // The car's Bluetooth: after bt.c of SensusAndroidAutoPlus by aaayd (GPL-3.0), who read out of the
 // radio's files how btapi4.dll is used. Every program has its own list of services, and all of it is
@@ -12,9 +12,9 @@
 #include "chip.h"
 namespace blue {
 using U=unsigned; using u8=unsigned char;
-enum : U { Ours=0x53435031, Frame=0x7db, Credits=7, Security=0x12, Uuid=0x12, Services=2, Limit=300000 };
+enum : U { Ours=0x53435031, Frame=0x7db, Credits=7, Security=0x12, Uuid=0x12, Services=2, Limit=420000 };
 enum Kind { Asks=1, Open=2, Closed=4, Data=5 };           // of the library's events
-enum Step { Starting=1, Waiting, Opened, Answers, Known, Trusted, Wanted };
+enum Step { Starting=1, Waiting, Opened, Answers, Known, Trusted, Wanted, Told, Started };
 static U best,code;                                       // how far a phone came; the car's error
 static void reach(U s) { if(s>best) best=s; }
 static struct {
@@ -59,7 +59,11 @@ static struct { bool on,marked,up,synced,known,trusted,dead; U markAt,marks,synA
 static u8 raw[65536],text[65536];
 static U rawSize,textSize;
 static U heardAt;                                         // when the phone last said something
-static U doneAt;                                          // when the phone asked for what we wanted to know
+// ---- what the phone is told, once it asks: filled in by the caller
+struct Net { char name[34],key[66],id[40],mac[18]; u8 number[6]; U port; const char (*ip)[16]; U ips; };
+static Net net;
+static bool asksWifi,offered,told_,lived;               // lived: a session has been, so the phone is not called back
+static U toldAt,startedAt,tries_;
 // What is to be sent waits here. A frame may be as large as the phone allows on this line, which the
 // library does not tell: in the car it took some hundred bytes and refused 928 with error 18. So a piece that is
 // refused is halved, down to a size that has worked; if that is refused too, the line is full, and it waits.
@@ -104,7 +108,7 @@ static void syn() {
     link.synAt=GetTickCount(); ++link.syns;
     packet(0x80,0,wish,sizeof wish);
 }
-static void begin() { memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; storeSize=storeAt=good=refusedAt=refusals=0; piece=480; heardAt=GetTickCount(); marker(); }
+static void begin() { asksWifi=offered=told_=lived=false; startedAt=tries_=0; memset(&link,0,sizeof link); link.on=true; link.most=1500; rawSize=textSize=0; storeSize=storeAt=good=refusedAt=refusals=0; piece=480; heardAt=GetTickCount(); marker(); }
 static void tick() {
     if(!link.on || link.up || link.dead) return;
     const U t=GetTickCount();
@@ -122,6 +126,7 @@ struct Message {
     void flag(U id) { bytes(id,0,0); }
     void one(U id,U v) { const u8 x=(u8)v; bytes(id,&x,1); }
     void two(U id,U v) { const u8 x[2]={(u8)(v>>8),(u8)v}; bytes(id,x,2); }
+    void four(U id,U v) { const u8 x[4]={(u8)(v>>24),(u8)(v>>16),(u8)(v>>8),(u8)v}; bytes(id,x,4); }
     void word(U id,const char *s) { U k=0; while(s[k]) k++; bytes(id,s,k+1); }
     void send() {
         b[2]=(u8)(n>>8); b[3]=(u8)n;
@@ -133,7 +138,8 @@ static Message m;
 static void identify() {
     // 0: an accessory for wireless CarPlay. 1: one with nothing but Bluetooth, to see whether the phone talks to us at all
     static const u8 sends[]={0x57,0x03,0x43,0x01},receives[]={0x4e,0x0d,0x4e,0x0e,0x57,0x02,0x43,0x00};
-    static const u8 mac[6]={0x02,0x53,0x43,0x50,0x00,0x01};    // made up: the library does not tell the car's own
+    // The number of our receiver: the library does not tell that of the car's Bluetooth
+    const u8 *mac=net.number;
     const bool all=!link.variant;
     static const char Name[]="SensusCarPlay";
     m.start(0x1d01);
@@ -141,7 +147,7 @@ static void identify() {
     m.bytes(6,sends,all ? sizeof sends : 0); m.bytes(7,receives,all ? sizeof receives : 0);
     m.one(8,0); m.two(9,0); m.word(12,"en"); m.word(13,"en");
     U at=m.open(17); m.two(0,0); m.word(1,"blue"); m.flag(2); m.bytes(3,mac,6); m.shut(at);
-    if(all) { at=m.open(24); m.two(0,1); m.word(1,Name); m.flag(2); m.flag(4); m.shut(at); }
+    if(all) { at=m.open(24); m.two(0,1); m.word(1,net.name[0] ? net.name : Name); m.flag(2); m.flag(4); m.shut(at); }
     ihu_log(L"[bluetooth] tells who we are, way %u",link.variant);
     m.send();
 }
@@ -181,12 +187,40 @@ static void message(const u8 *b,U n) {
         m.start(0xaa03); m.bytes(0,proof,k); m.send();
     } else if(id==0xaa04) { link.dead=true; ihu_log(L"[bluetooth] the phone does not trust the proof"); }
     else if(id==0xaa05) { link.trusted=true; reach(Trusted); }
-    // It offers CarPlay, or asks for the Wi-Fi: that is all we wanted to know.
-    else if(id==0x4300 || id==0x5702) {
-        if(!link.known || !link.trusted) return;
-        while(p.next()) ihu_log(L"[bluetooth]   field %u, %u bytes",p.id,p.size);
-        reach(Wanted); if(!doneAt) doneAt=GetTickCount()|1;
+    else if(id==0x4e0d) { while(p.next()) if(p.size==1) ihu_log(L"[bluetooth]   CarPlay without a cable: %u (1: the phone can)",p.at[0]); }
+    else if(link.known && link.trusted && id==0x5702) { asksWifi=true; reach(Wanted); }
+    else if(link.known && link.trusted && id==0x4300) {
+        while(p.next()) {
+            Parts q={p.at,p.size,0,0,0};
+            while(q.next()) if(!q.id && q.size) ihu_log(L"[bluetooth]   CarPlay %s: %u",p.id ? L"without a cable" : L"by cable",q.at[0]);
+        }
+        if(startedAt && (int)(GetTickCount()-startedAt)>10000) startedAt=0;    // it offers it once more
+        offered=true; reach(Wanted);
     }
+}
+// The car does not tell its hotspot's channel. It is only a hint for the phone; another try gets another one.
+static U channelOf(U n) { static const u8 list[]={6,1,11,36,149}; return list[n%sizeof list]; }
+static void tellWifi() {
+    m.start(0x5703); m.word(1,net.name); m.word(2,net.key); m.one(3,2); m.one(4,channelOf(tries_)); m.send();
+    ihu_log(L"[bluetooth] the phone is told the hotspot, channel %u",channelOf(tries_));
+    asksWifi=false; told_=true; toldAt=GetTickCount(); reach(Told);
+}
+static void tellStart() {
+    m.start(0x4301);
+    U at=m.open(1); m.word(0,net.name); m.word(1,net.key); m.one(2,channelOf(tries_)); for(U i=0;i<net.ips;i++) m.word(3,net.ip[i]); m.shut(at);
+    m.four(2,net.port); m.word(3,net.mac); m.word(4,net.id); m.word(5,"950.7.1");
+    m.send();
+    ihu_log(L"[bluetooth] the phone is told to begin: port %u, %u addresses, try %u",net.port,net.ips,tries_+1);
+    startedAt=GetTickCount()|1; reach(Started);
+}
+// ready: the hotspot is known and on the air. at: what run() calls there
+static void lead(bool ready,int at) {
+    if(at==2) lived=true;
+    if(!open_ || !link.up || link.dead || !link.trusted || at==2) return;
+    const U t=GetTickCount();
+    if(asksWifi && ready) { tellWifi(); return; }
+    if(told_ && !startedAt && (offered || t-toldAt>12000)) { tellStart(); return; }
+    if(startedAt && !lived && (int)(t-startedAt)>(at ? 60000 : 30000) && tries_<8 && ready) { ++tries_; tellWifi(); tellStart(); }
 }
 static void messages(const u8 *p,U n) {
     if(n>sizeof text-textSize) { textSize=0; if(n>sizeof text) return; }
@@ -288,10 +322,11 @@ static void handle(const Event &v) {
         if(open_ && api.byCredit(channel[current])) api.credit(channel[current],1);
     }
 }
-// Until the phone has asked for CarPlay, five minutes are over, or stop. told: how it stands, twice a second at least
-template<class Stop,class Told> static void run(Stop stop,Told told) {
+// Until stop, or nobody has come to the receiver for so long. told: how it stands, twice a second at least.
+// ready: see lead(). there: 0 the phone has not come to the receiver, 1 it has been there, 2 it is there now
+template<class Stop,class Tell,class Ready,class There> static void run(Stop stop,Tell told,Ready ready,There there) {
     static Event v;
-    const U began=GetTickCount(); U closedAt=0,tries=0,lostSeen=0; bool was=false;
+    U began=GetTickCount(); const U first=began; U closedAt=0,tries=0,lostSeen=0; bool was=false;
     best=Starting; told();
     if(library()) {
         while(!stop() && GetTickCount()-began<Limit) {
@@ -301,14 +336,15 @@ template<class Stop,class Told> static void run(Stop stop,Told told) {
             if(was && !open_) closedAt=GetTickCount()|1;
             if(open_) closedAt=0;
             was=open_;
-            pump(); tick(); told();
-            if(doneAt && (int)(GetTickCount()-doneAt)>3000) break;    // what else it says in the meantime is noted too
-            if(open_ && best>=Answers && (int)(GetTickCount()-heardAt)>45000) { ihu_log(L"[bluetooth] the phone says nothing more"); break; }
-            if(closedAt && (int)(GetTickCount()-closedAt)>10000) down();    // made anew: whether it goes on listening is not known
+            const int at=there();
+            pump(); tick(); lead(ready(),at); told();
+            if(at==2) { began=GetTickCount()-Limit+90000; closedAt=0; }    // when it has left, it may come again for so long
+            if(open_ && best>=Answers && best<Wanted && (int)(GetTickCount()-heardAt)>45000) { ihu_log(L"[bluetooth] the phone says nothing more"); break; }
+            if(closedAt && at!=2 && (int)(GetTickCount()-closedAt)>10000) down();    // made anew: whether it goes on listening is not known
             Sleep(50);
         }
         down();
     }
-    ihu_log(L"[bluetooth] end after %u s: step %u of 7, error %u",(GetTickCount()-began)/1000,best,code);
+    ihu_log(L"[bluetooth] end after %u s: step %u of 9, error %u",(GetTickCount()-first)/1000,best,code);
 }
 }
