@@ -81,6 +81,18 @@ It waits in vain for the phone and shows "Apple CarPlay connection error" after 
 such errors, which it uses itself when it starts anew. We set this byte while a phone is with us, and clear it afterwards. Before that, the
 code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a over 32-bit words). Any other program is left alone.
 
+## 8. The Bluetooth test
+
+[bluetooth.h](../src/bluetooth.h)
+
+For CarPlay without a cable an iPhone looks for a service in the car's Bluetooth, `00000000-deca-fade-deca-deafdecacaff`. The radio does not use
+the Bluetooth of Windows CE (`btdrt.dll`) but a driver of its own, with `btapi4.dll` in front of it. Each program has its own services there, and they are gone
+when the program ends. How to use it is from `bt.c` of SensusAndroidAutoPlus.
+
+The test adds that service and one that says "CarPlay", for five minutes at most. If a phone opens it, they speak iAP2: who we are, the
+proof of the car's chip, and then the phone should offer CarPlay (`0x4300`) or ask for the Wi-Fi (`0x5702`). There the test ends. Not known yet: whether
+an iPhone comes at all, and whether it accepts the Bluetooth address we tell it, which is made up.
+
 ## What the program writes
 
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear

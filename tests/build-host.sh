@@ -12,4 +12,5 @@ clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function
 clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/voice.cpp -o "$T/voice" & ids+=($!)
 clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/plane.cpp -o "$T/plane" & ids+=($!)
 clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/quiet.cpp -o "$T/quiet" & ids+=($!)
+clang++ -std=c++17 -O1 -g -w -fsanitize=address,undefined -fno-sanitize=function -Itests/fake tests/bluetooth.cpp -o "$T/bluetooth" & ids+=($!)
 for i in "${ids[@]}"; do wait "$i"; done

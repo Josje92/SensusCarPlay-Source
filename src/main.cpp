@@ -153,6 +153,16 @@ public:
     }
     if(running==1 && now-changedAt>15000) state(3);
   }
+  // The Bluetooth test: 0 none, 1 it works, 2 it is over, 3 gone without a word
+  int blue=0; DWORD blueAt=0; unsigned blueBeat=0;
+  void readBlue() {
+    if(!shared::area) return;
+    auto &b=shared::area->blue;
+    if(blue!=1) { if(blue || !b.beat || b.done) return; blue=1; blueAt=GetTickCount(); }      // one that an earlier window has started
+    if(b.beat!=blueBeat) { blueBeat=b.beat; blueAt=GetTickCount(); }
+    if(__atomic_load_n(&b.done,__ATOMIC_ACQUIRE)) blue=2; else if(GetTickCount()-blueAt>15000) blue=3;
+    set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
+  }
   // The picture of the middle screen: on as long as there is somebody to see it.
   void watch() {
     const bool on=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
@@ -166,6 +176,20 @@ public:
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
     if(what==2) { set("exported",(int)stick::run(g_base)); return; }
     if(what==3) { if(shared::area) shared::area->stop=1; return; }
+    if(what==5) {
+      if(!shared::area || running==1) return;
+      auto &b=shared::area->blue;
+      if(blue==1) { b.stop=1; return; }
+      memset(&b,0,sizeof b); blueBeat=0;
+      wchar_t path[320];
+      wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir);
+      set("exported",0); set("blueStep",0); set("blueError",0);
+      if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
+      else { ihu_log(L"[host] the Bluetooth test did not start, error %u",GetLastError()); blue=3; }
+      set("blue",blue);
+      return;
+    }
+    if(blue==1) return;
     if(what==4) {
       // Not while a receiver works, also one that this app has not noticed yet.
       if(running==1 || (!running && shared::area && shared::area->status.step && shared::area->status.step!=check::StepDone)) return;
@@ -178,7 +202,7 @@ public:
       return;
     }
     if(what!=1 || running==1) return;
-    set("wiped",0);
+    set("wiped",0); blue=0; set("blue",0);
     wchar_t path[320];
     if(!shared::area) { state(4); return; }
     if((hw::ended.get() && hw::ended.get()!=(0x10000|114)) || hw::broken.get()) { if(hw::ended.get()) startDecoder(); else hw::broken.put(0); }
@@ -202,7 +226,7 @@ public:
 
 protected:
   void timerEvent(QTimerEvent *) override {
-    readStatus();
+    readStatus(); readBlue();
     watch();
     // This app is for the whole screen: whenever it is opened, it asks for it, twice at most.
     // Not after Home, or nobody could leave it.

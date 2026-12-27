@@ -38,12 +38,16 @@ with ThreadPoolExecutor(8) as pool:
 helper = str(out/'receiver.o')
 subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c','src/receiver.cpp','-o',helper])
 helper = tc.link('SensusCarPlayReceiver.exe',[helper]+objects,['coredll'])
+tester = str(out/'bluetooth.o')
+subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c','src/bluetooth.cpp','-o',tester])
+tester = tc.link('SensusCarPlayBluetooth.exe',[tester],['coredll'])
 sys.path.insert(0,str(root))
 import icon
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     pkg = Path(tmp)
     shutil.copy(exe, pkg)
     shutil.copy(helper, pkg)
+    shutil.copy(tester, pkg)
     for name in ['LICENSE','LICENSE-host.txt','LICENSE-sdk.txt','NOTICE.txt']:
         shutil.copy(name,pkg/(name if name.endswith('.txt') else name+'.txt'))
     shutil.copy(br/'LICENSE.txt',pkg/'LICENSE-bearssl.txt')

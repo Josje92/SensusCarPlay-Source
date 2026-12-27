@@ -41,11 +41,11 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
-| Wireless CarPlay | not there |
+| Wireless CarPlay | not there. 0.10.0 has a **Bluetooth test** that finds out whether an iPhone would start it |
 | Other cars and IHU versions | not tried |
 
-The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) has so
-far been tested on a computer only.
+The last version tried in the car is 0.8.1. 0.9.0 (fixed content on the driver display, no buttons in the tile, English texts) and 0.10.0
+(Bluetooth test) have so far been tested on a computer only.
 
 ## Use
 
@@ -108,6 +108,7 @@ does the right thing with those, not that a car behaves like them.
 |---|---|
 | `src/receiver.cpp` | the receiver: session, map, driver display, firewall. A program without Qt |
 | `src/main.cpp`, `qml/` | the app: window, centre picture, touch, sound and microphone |
+| `src/bluetooth.cpp` | the Bluetooth test, a program of its own |
 | `src/shared.h` | the memory the two share |
 | `tests/` | the pretended phone and radio |
 | `host/`, `ihu/`, `tools/` | what is needed to build for the head unit |
@@ -116,6 +117,8 @@ does the right thing with those, not that a car behaves like them.
 
 * **Phone calls.** The microphone is nearly dead while the car holds the same call over Bluetooth. Help is welcome.
 * **Voice apps** such as ChatGPT: see whether the change of 0.7.1 is enough.
+* **Wireless CarPlay.** First the Bluetooth test has to show that an iPhone opens our service and accepts the car's chip there. Then it has to get onto the
+  car's hotspot and from there to the app.
 * **Start by itself** when an iPhone is plugged in.
 * **Steering wheel buttons**, the **reversing camera** and **night mode**.
 * **Other head units.** Tell us your IHU version and the checksum from the line "the radio's CarPlay is another one". Please do not upload files
@@ -133,7 +136,7 @@ Some parts have licences of their own, all of them compatible: see [NOTICE.txt](
 | Part | From | Licence |
 |---|---|---|
 | Protocol | [LIVI](https://github.com/f-io/LIVI), Lasse Heitgres | GPL-3.0-or-later |
-| Sound, microphone, driver display, firewall layout, build tools in `ihu/` | [SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus), aaayd | GPL-3.0 |
+| Sound, microphone, driver display, firewall layout, Bluetooth, build tools in `ihu/` | [SensusAndroidAutoPlus](https://github.com/aaayd/SensusAndroidAutoPlus), aaayd | GPL-3.0 |
 | `ihu/openihu/` | [OpenIHU](https://github.com/x119/OpenIHU), X119 | MIT ([LICENSE-sdk.txt](LICENSE-sdk.txt)) |
 | `host/`, `src/main.cpp`, `tools/` | sensus-apps, AYastrebov | MIT ([LICENSE-host.txt](LICENSE-host.txt)) |
 | `third_party/bearssl/` | [BearSSL](https://bearssl.org), Thomas Pornin | MIT |

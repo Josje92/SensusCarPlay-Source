@@ -44,6 +44,15 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
+    // The Bluetooth test: 1 it works, 2 it is over, 3 it broke off
+    property int blue: 0
+    property int blueStep: 0
+    property int blueError: 0
+    property string blueGuide: blue===1 ? (blueStep<2 ? "Bluetooth test: starting." : blueStep===2 ? "Bluetooth test: remove the car from the iPhone’s Bluetooth list, then pair it again. This takes up to 5 minutes." : "Bluetooth test: the iPhone is talking to us. Please wait.") :
+        (blue===3 ? "Bluetooth test: it stopped unexpectedly." :
+         blueStep<2 ? "Bluetooth test: the car did not let us in, error "+blueError+"." : blueStep===2 ? "Bluetooth test: the iPhone did not come." :
+         blueStep<5 ? "Bluetooth test: the iPhone came, but did not accept us." : blueStep===5 ? "Bluetooth test: the iPhone accepted us, but not the signature." :
+         blueStep===6 ? "Bluetooth test: the iPhone accepted us, but did not ask for CarPlay." : "Bluetooth test: success, the iPhone asks for wireless CarPlay.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick.")
     Timer { running: !!sure; interval: 5000; onTriggered: sure=0 }
     onRunningChanged: sure=0
     signal wantsFullScreen()
@@ -86,13 +95,13 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.9.0"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.10.0"
         }
         Text {
             id: help
             x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
             wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
-            text: full || !nativeHost || running ? guide : "Tap to open full screen."
+            text: full || !nativeHost || running || blue ? (blue ? blueGuide : guide) : "Tap to open full screen."
         }
         Column {
             visible: !!full || !nativeHost
@@ -119,21 +128,22 @@ Item {
         }
         Row {
             visible: !!full || !nativeHost
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 14
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 12
             Repeater {
-                model: 3
+                model: 4
                 Rectangle {
                     objectName: "button"+index
-                    width: (pane.width-84)/3; height: 80; radius: 12
-                    color: !tap.enabled ? "#2b4352" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
+                    width: (pane.width-92)/4; height: 80; radius: 12
+                    color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                     Text {
                         anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
-                        text: index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
+                        text: index===3 ? (blue===1 ? "Stop test" : "Bluetooth test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
                     }
                     MouseArea { id: tap; anchors.fill: parent; 
-                        enabled: index===2 ? running!==1 : index ? over : running!==1 || step>1
+                        enabled: index===3 ? running!==1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1)
                         onClicked: {
-                            if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);
+                            if(index===3) root.probe(5);
+                            else if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);
                             else if(sure) { sure=0; root.probe(4) }
                             else sure=1;
                         }

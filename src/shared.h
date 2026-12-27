@@ -14,6 +14,7 @@ struct Area {
     Sound sound[2];                                      // the main one, and directions
     unsigned soundReady,soundError,taken,gaps,cuts;      // taken: how often another source took the car's sound away
     unsigned calls;                                      // that went to another output (voice.h)
+    struct { unsigned stop,step,error,beat,done; } blue; // the Bluetooth test (bluetooth.h)
     unsigned micRate,micIn,micOut; short mic[MicSize];   // micRate: 0, the phone does not listen
 };
 static Area *area;
@@ -24,7 +25,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea8");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea9");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;
