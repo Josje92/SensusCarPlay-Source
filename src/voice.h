@@ -13,7 +13,7 @@ template<class F> static bool take(F &f,HANDLE dll,const wchar_t *name) { *(void
 // ---- whose the sound is
 using Member=unsigned char (*)(void*);                    // a bool member function: only the low byte counts
 static void *resources,*media;
-static Member ask,stopped,askInfo,giveInfo,askMic,giveMic,askMicInfo,giveMicInfo;
+static Member give,ask,stopped,askInfo,giveInfo,askMic,giveMic,askMicInfo,giveMicInfo;
 static unsigned char (*deviceId)(void*,int,DWORD*),(*mute)(void*,int);
 static volatile int ours,infoOurs,micOurs,micInfoOurs;
 // AbstractQVICIFResourceStatCallBack: a destructor and 13 calls, each with one answer
@@ -24,6 +24,7 @@ CALL(7,micInfoOurs=a) CALL(8,micInfoOurs=0) CALL(9,micInfoOurs=a) CALL(10,micOur
 #undef CALL
 static void *const calls[14]={(void*)call0,(void*)call1,(void*)call2,(void*)call3,(void*)call4,(void*)call5,(void*)call6,(void*)call7,(void*)call8,(void*)call9,(void*)call10,(void*)call11,(void*)call12,(void*)call13};
 static const void *const listener[1]={calls};
+static unsigned char (*hearAgain)(void*,const void*);
 static bool findOwner() {
     HANDLE q=LoadLibraryW(L"QtVictoriaIF.dll");
     void *(*stat)(),*(*med)(); unsigned char (*listen)(void*,const void*); int (*priority)(void*);
@@ -31,11 +32,13 @@ static bool findOwner() {
         &take(listen,q,L"?SetOnEventCallback@QVICIFResourceStat@@QAA_NPAVAbstractQVICIFResourceStatCallBack@@@Z")
         &take(ask,q,L"?RequestAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ")&take(stopped,q,L"?ReportStoppedOutEntertainment@QVICIFResourceStat@@QBA_NXZ")
         &take(deviceId,q,L"?GetWaveDeviceId@QVICIFMedia@@QBA_NW4QVICIF_SOUND_WAVE_DEVICE_TYPE@1@PAK@Z")&take(mute,q,L"?RequestSetMuteStatus@QVICIFMedia@@QAA_N_N@Z");
+    take(give,q,L"?ReleaseAudioOutputEntertainment@QVICIFResourceStat@@QBA_NXZ");
     take(askInfo,q,L"?RequestAudioOutputInfotainment@QVICIFResourceStat@@QBA_NXZ"); take(giveInfo,q,L"?ReleaseAudioOutputInfotainment@QVICIFResourceStat@@QBA_NXZ");
     take(askMic,q,L"?RequestAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ"); take(giveMic,q,L"?ReleaseAudioInputEntertainment@QVICIFResourceStat@@QBA_NXZ");
     take(askMicInfo,q,L"?RequestAudioInputInfotainment@QVICIFResourceStat@@QBA_NXZ"); take(giveMicInfo,q,L"?ReleaseAudioInputInfotainment@QVICIFResourceStat@@QBA_NXZ");
     take(priority,q,L"?GetAudioPriority@QVICIFResourceStat@@QBA?AW4QVICIF_AUDIO_PRIORITY@QtVictoriaIF_Common@@XZ");
     if(!ok || !(resources=stat()) || !(media=med())) return false;
+    hearAgain=listen;
     const int heard=listen(resources,listener)&255;
     ihu_log(L"[sound] audio priority %d (0 is media), the car's answers are heard: %d",priority ? priority(resources) : -1,heard);
     return heard!=0;
@@ -178,6 +181,21 @@ done:
     ihu_log(L"[sound] output closed after %u ms",written*10);
     return good;
 }
+static volatile int again;                                // the driver has pressed a button for the phone: ask anew
+// Asks for the main sound. In the car it was given once and then refused for good, after another source had had it or
+// from the start (0.8.1, 0.10.0). So a refused one is asked for in other ways: after telling that we have stopped,
+// after giving back what we may still be noted for, and after listening anew.
+static bool request(unsigned n) {
+    static const wchar_t *const ways[]={L"plainly",L"after a stop",L"given back first",L"listened anew"};
+    const unsigned way=(n-1)&3;
+    if(way==1) stopped(resources);
+    if(way==2 && give) { const int r=give(resources)&255; ihu_log(L"[sound] given back: %d",r); Sleep(200); }
+    if(way==3 && hearAgain) { const int r=hearAgain(resources,listener)&255; ihu_log(L"[sound] listening anew: %d",r); }
+    ours=0;
+    const int r=ask(resources)&255; const bool got=wait(ours,500);
+    ihu_log(L"[sound] asked the car for its sound, time %u, %s: %d, it is %s",n,ways[way],r,got ? L"ours" : L"another's");
+    return got;
+}
 static DWORD run(void*) {
     Sleep(1200);
     core=LoadLibraryW(L"coredll.dll");
@@ -190,8 +208,10 @@ static DWORD run(void*) {
         const unsigned before=turnSeen;
         look(); check();
         if(before!=turnSeen) asks=0;
+        if(again) { again=0; asks=0; if(!wanted && area->sound[0].on) wanted=true; }
         if(failed>5) { drop(0); drop(1); area->soundError=2; Sleep(500); continue; }
-        if(wanted && !ours && asks<5 && (!asks || GetTickCount()-askedAt>2000)) { ++asks; askedAt=GetTickCount(); const int r=ask(resources)&255; const bool got=wait(ours,500); ihu_log(L"[sound] asked the car for its sound: %d, it is %s",r,got ? L"ours" : L"another's"); }
+        // Every 2 seconds, then every 5, for a minute: the phone plays, and nobody hears it.
+        if(wanted && !ours && asks<16 && (!asks || GetTickCount()-askedAt>(asks<8 ? 2000u : 5000u))) { request(++asks); askedAt=GetTickCount(); }
         if(apart()) {
             const int t=another();
             if(!t || !playOn(t)) apartFailed=true;

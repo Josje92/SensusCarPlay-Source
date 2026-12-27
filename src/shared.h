@@ -10,6 +10,7 @@ struct Area {
     enum : unsigned { MicSize=1u<<14 };
     unsigned queue[6]; unsigned char ring[projection::Queue::Capacity];      // as queue.h reads it
     unsigned stop,wantMain,fingers,finger[64];           // fingers: how many were put; x | y<<10 | down<<20
+    unsigned keys,key[8];                                // the car's buttons for the phone, put like the fingers: 3 play or pause, 4 next, 5 previous
     check::Status status;
     Sound sound[2];                                      // the main one, and directions
     unsigned soundReady,soundError,taken,gaps,cuts;      // taken: how often another source took the car's sound away
@@ -27,7 +28,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea11");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea12");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;
@@ -57,6 +58,11 @@ static bool put(const void *data,unsigned n) {
     return true;
 }
 // ---- the app's side of the finger
+static void press(unsigned v) {
+    const unsigned n=area->keys;
+    area->key[n%8]=v;
+    __atomic_store_n(&area->keys,n+1,__ATOMIC_RELEASE);
+}
 static void touch(unsigned v) {
     const unsigned n=area->fingers;
     area->finger[n%64]=v;

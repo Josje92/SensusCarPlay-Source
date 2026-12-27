@@ -352,18 +352,21 @@ static bool command(const char *type,Node *params) {
     return true;
 }
 static bool wholePicture(const char *id) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",id); return command("forceKeyFrame",p); }
-// The finger, as the first device in info() describes it: two fingers of six bytes, one is used
-static bool finger(unsigned v) {
+static bool hid(const char *id,const u8 *report,unsigned size) {
     if(events.line==None) return false;
-    const unsigned x=v&1023,y=v>>10&1023;
-    const u8 report[12]={0,(u8)(v>>20&1),(u8)x,(u8)(x>>8),(u8)y,(u8)(y>>8),1};
     static Text t; t.n=0;
     w.clear();
     Node *r=w.dict();
-    w.set(r,"type","hidSendReport"); w.set(r,"uuid","2a2a2a2a"); w.set(r,"hidReport",w.data(report,sizeof report));
+    w.set(r,"type","hidSendReport"); w.set(r,"uuid",id); w.set(r,"hidReport",w.data(report,size));
     const unsigned n=w.finish(r,message,sizeof message);
     t.add("POST /command RTSP/1.0\r\nContent-Type: "); t.add(ListType); t.add("\r\nContent-Length: "); t.add(n); t.add("\r\nCSeq: "); t.add(++events.cseq); t.add("\r\n\r\n");
     return n && send(events.line,events.c,t,message,n);
+}
+// The finger, as the first device in info() describes it: two fingers of six bytes, one is used
+static bool finger(unsigned v) {
+    const unsigned x=v&1023,y=v>>10&1023;
+    const u8 report[12]={0,(u8)(v>>20&1),(u8)x,(u8)(x>>8),(u8)y,(u8)(y>>8),1};
+    return hid("2a2a2a2a",report,sizeof report);
 }
 // The car's sound belongs to another source now, the radio for example: the phone pauses.
 static void takeSound() {
@@ -373,7 +376,26 @@ static void takeSound() {
     w.set(o,"takeConstraint",100u); w.set(o,"borrowConstraint",100u); w.set(o,"unborrowConstraint",100u);
     ihu_log(L"[events] the phone is told to pause: %u",command("changeModes",p));
 }
-static unsigned takenSeen,fingersDone;
+static unsigned takenSeen,fingersDone,keysDone; static bool paused;   // paused: we took the sound from the phone
+// A button of the car, as the second device in info() describes it: its number, then none. After another source had
+// the car's sound, the phone gets it back first, and then a play that is not a pause.
+static void buttons() {
+    const unsigned to=__atomic_load_n(&shared::area->keys,__ATOMIC_ACQUIRE);
+    if(to-keysDone>8) keysDone=to-8;
+    while(keysDone!=to) {
+        u8 k=(u8)shared::area->key[keysDone++%8]; const u8 none=0;
+        if(paused) {
+            paused=false;
+            w.clear();
+            Node *p=w.dict(),*o=w.add(w.set(p,"resources",w.array()),w.dict());
+            w.set(o,"resourceID",2u); w.set(o,"transferType",2u);
+            ihu_log(L"[events] the phone gets the sound back: %u",command("changeModes",p));
+            if(k==3) k=1;
+        }
+        const bool down=hid("2a2a2a2c",&k,1),up=hid("2a2a2a2c",&none,1);
+        ihu_log(L"[events] button %u for the phone: %u %u",k,down,up);
+    }
+}
 static void fingers() {
     const unsigned to=__atomic_load_n(&shared::area->fingers,__ATOMIC_ACQUIRE);
     if(to-fingersDone>64) fingersDone=to-64;
@@ -674,13 +696,13 @@ static void step(unsigned ms) {
     if(clock_.phone.b[0] && t-clock_.last>=1000) askTime();
     if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
     if(events.line!=None && status->now) {
-        fingers();
+        fingers(); buttons();
         const unsigned taken=__atomic_load_n(&shared::area->taken,__ATOMIC_ACQUIRE);
-        if(taken!=takenSeen) { takenSeen=taken; takeSound(); }
+        if(taken!=takenSeen) { takenSeen=taken; takeSound(); paused=true; }
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
-    } else { fingersDone=shared::area->fingers; takenSeen=shared::area->taken; }
+    } else { fingersDone=shared::area->fingers; keysDone=shared::area->keys; takenSeen=shared::area->taken; paused=false; }
     // A cable that is pulled out says nothing. The phone answers for the clock every second.
     if(owner && t-heard>5000) { ihu_log(L"[session] the phone is silent"); owner->end(); }
     for(Line &l:lines) if(l.line!=None && &l!=owner && t-l.heardAt>30000) { ihu_log(L"[control] an idle line is closed"); l.end(); }

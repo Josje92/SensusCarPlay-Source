@@ -73,6 +73,10 @@ The car gives its loudspeakers to an app that asks for them as a media source. A
 microphone is opened without asking. That works for Siri. In a phone call it is nearly dead, because the car holds the same call over Bluetooth.
 Then the app asks for it in two other ways. This is still open.
 
+The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
+registered as a media app since 0.12.0 (`Category = 1`), as SensusAndroidAutoPlus is, and a refused request is repeated in other ways; the report says which one helped.
+To such an app the car's Qt also hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
+
 ## 7. The car's own CarPlay
 
 [quiet.h](../src/quiet.h)

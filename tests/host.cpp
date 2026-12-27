@@ -37,7 +37,7 @@ int main(int,char **a) {
     session::begin(s);
     printf("port %u\n",session::port[0]); fflush(stdout);
     const unsigned begun=GetTickCount();
-    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20); if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10}) shared::touch(v); shared::area->wantMain=1; } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
+    while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) { session::step(20); if(s.main && !shared::area->fingers) { for(unsigned v:{100u|200u<<10|1u<<20,300u|500u<<10|3u<<20,310u|510u<<10|3u<<20,310u|510u<<10}) shared::touch(v); shared::area->wantMain=1; for(unsigned k:{3u,4u,5u}) shared::press(k); } auto &a=*shared::area; if(a.micRate==44100 && !a.micIn) { for(unsigned i=0;i<1000;i++) a.mic[i]=(short)i; a.micIn=1000; a.taken=1; } if(FILE *f=fopen((dir+"/stop").c_str(),"r")) { fclose(f); break; } }
     session::finish();
     std::ofstream(dir+"/sound",std::ios::binary).write((const char*)shared::area->sound[0].data,7680);
     // What the two decoders would be given

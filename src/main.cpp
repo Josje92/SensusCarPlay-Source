@@ -122,6 +122,23 @@ public:
     return id;
   }
 
+  // The buttons for play, next and previous come as keys, to the app that has the car's sound. After shell.cpp of
+  // SensusAndroidAutoPlus by aaayd. At times only the end of a press is told.
+  int pressed=0; unsigned keysLogged=0;
+  bool eventFilter(QObject *,QEvent *e) override {
+    const int type=e->type();
+    if(type!=QEvent::KeyPress && type!=QEvent::KeyRelease) return false;
+    QKeyEvent *k=reinterpret_cast<QKeyEvent*>(e);
+    const int code=k->key(),key=code==0x01000080 || code==0x01000085 || code==0x01000086 ? 3 : code==0x01000083 ? 4 : code==0x01000082 ? 5 : 0;
+    if(keysLogged++<200) ihu_log(L"[host] key %x %s",code,type==QEvent::KeyPress ? L"down" : L"up");
+    if(!key) return false;
+    if(k->isAutoRepeat()) return true;
+    const bool now=type==QEvent::KeyPress || pressed!=key;
+    pressed=type==QEvent::KeyPress ? key : 0;
+    if(now && shared::area && shared::area->status.now) { shared::press((unsigned)key); voice::again=1; }
+    return true;
+  }
+
   /* A change of place begins, or only a swipe: agree, and stay visible until it is known how it ends. */
   void onWill() { changing = true; described = 0; settle = SETTLE; ivi.will_done(sysui, 1 /* no capture */); }
   /* It is done. Answer at once: waiting for a new frame leaves the unit's spinner up. */
@@ -393,6 +410,7 @@ extern "C" int ihu_main(void)
   bool hmi = load_ivi();
   tile_meta.superdata = object_meta;
   TileShell *shell = new (ihu_alloc(sizeof(TileShell) + 64)) TileShell(view);
+  reinterpret_cast<QObject*>(view)->installEventFilter(shell);
   link(view, "2frameSwapped()", shell, "1onFrame()");
   if (hmi) {
     link(sysui, "2notifyWillSetWidgetState()", shell, "1onWill()");

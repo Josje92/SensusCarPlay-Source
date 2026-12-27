@@ -5,7 +5,9 @@
 #pragma once
 #include <ihu/ihu.h>
 typedef unsigned short ushort_t;
-class QEvent; class QChildEvent; class QMetaMethod; class QObject; class QMessageLogContext;
+class QEvent { public: enum Type { KeyPress = 6, KeyRelease = 7 }; Type type() const; };
+class QKeyEvent { public: int key() const; bool isAutoRepeat() const; };
+class QChildEvent; class QMetaMethod; class QObject; class QMessageLogContext;
 namespace Qt {
 enum ConnectionType { AutoConnection, DirectConnection };
 enum TimerType { PreciseTimer, CoarseTimer };
@@ -45,6 +47,7 @@ public:
   virtual bool event(QEvent *e);
   virtual bool eventFilter(QObject *o, QEvent *e);
   static QMetaObject::Connection connect(const QObject *from, const char *signal, const QObject *to, const char *slot, Qt::ConnectionType type);
+  void installEventFilter(QObject *o);
   int startTimer(int ms, Qt::TimerType type);
   bool setProperty(const char *name, const QVariant &v);
 protected:
