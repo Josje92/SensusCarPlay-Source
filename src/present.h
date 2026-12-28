@@ -1,4 +1,5 @@
 #pragma once
+#include "tiles.h"
 // The radio's own CarPlay tells the radio's HMI when it runs and when the phone has gone: only then is "Apple CarPlay"
 // to be found among the sources. We tell the same while a phone is with us, through the radio's own library, and take
 // it back at the end. The way was found by looking at how that program behaves; the code is our own.
@@ -6,7 +7,7 @@ namespace present {
 enum : unsigned { App=12 };                               // CarPlay's number among the radio's programs
 static void *(*instance)(),*(*make)(void*),*(*text)(void*,const wchar_t*); static int (*notify)(unsigned,const void*,int);
 alignas(8) static unsigned face[512],name[16];            // objects of the radio's, with more room than they take
-static volatile unsigned wanted,over;
+static volatile unsigned wanted,over,source,music;          // source: the car's is CarPlay; music: the phone plays (for tiles.h)
 static unsigned on;                                       // what the radio was told last
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
@@ -35,13 +36,14 @@ static DWORD run(void*) {
             gone=0;
             if(!ready && !(ready=library())) return 1;
             if(!on) tell(1);
+            tiles::step(true,source!=0,music!=0);
         } else if(on) {
             // A short break in the connection is not news.
             if(!gone) gone=GetTickCount()|1;
-            else if(GetTickCount()-gone>3000) { tell(0); gone=0; }
+            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); tell(0); gone=0; }
         }
     }
-    if(on) tell(0);
+    if(on) { tiles::step(false,false,false); tell(0); }
     return 0;
 }
 }

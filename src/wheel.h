@@ -14,7 +14,7 @@ static HANDLE (*create)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*); static v
 static const volatile unsigned *list,*queue;
 static int at=-1;
 static volatile unsigned over;
-static unsigned lookAt,held=Nothing,told;
+static unsigned lookAt,held=Nothing,told,asks,askedLast=Nothing;
 static Call before={Nothing,0,0},last={Nothing,0,0};
 static bool same(const Call &a,const Call &b) { return a.function==b.function && a.kind==b.kind && a.press==b.press; }
 // Only a memory that is there already
@@ -60,6 +60,8 @@ static void step() {
     const unsigned written=queue[1];
     const Call c={queue[4]&0xffff,queue[5],queue[6]};
     const Call d={queue[4]&0xffff,queue[5],queue[6]};
+    // For the report: what the HMI wants to know of CarPlay
+    if((queue[3]==1 || queue[3]==2) && written && c.function!=askedLast && c.function<64 && asks<80) { ++asks; askedLast=c.function; ihu_log(L"[wheel] the radio asks its own CarPlay, function %u: %x %x",c.function,c.kind,c.press); }
     // While it is asked a button has all its three words; afterwards nothing is written. That has to be so two times:
     // for an instant it is also so when the next question begins.
     const bool asked=written==12 && c.function==Key,after=written==0 && same(c,before);

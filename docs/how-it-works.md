@@ -84,7 +84,9 @@ the phone has gone. In the car this works, within 0.2 seconds. If the radio refu
 
 While CarPlay is the source, the radio hands the buttons for next, previous and play only to its own CarPlay; to the app comes no key at all (seen in the
 car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
-the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. Both are not tried in the car yet.
+the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. In the car the buttons
+work, but this alone changed neither the tiles nor the sources. Since 0.18.0 the app also puts the events into the HMI's queue with which the
+radio's own CarPlay tells that there is a phone and that it plays (`src/tiles.h`). This is not tried in the car yet.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.

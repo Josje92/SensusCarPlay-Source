@@ -4,21 +4,28 @@ namespace quiet { static volatile int wanted; }
 namespace shared { static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"
+static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
 static unsigned clock_=1000; static std::string said; static void (*tick)();
 DWORD GetTickCount() { return clock_; } void Sleep(DWORD ms) { clock_+=ms; if(tick) tick(); } static DWORD error_; DWORD GetLastError() { return error_; } void SetLastError(DWORD e) { error_=e; }
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; } BOOL CloseHandle(HANDLE) { return 1; }
 void ihu_log(const wchar_t *f,...) { wchar_t b[300]; std::wstring s(f); for(size_t i;(i=s.find(L"%s"))!=s.npos;) s.replace(i,2,L"%ls"); va_list v; va_start(v,f); vswprintf(b,300,s.c_str(),v); va_end(v); for(wchar_t *p=b;*p;p++) said+=(char)*p; said+='\n'; }
 int wsprintfW(wchar_t *to,const wchar_t *f,...) { va_list v; va_start(v,f); const int n=vswprintf(to,48,f,v); va_end(v); return n; }
 static unsigned list_[2000],other[200],queue_[200]; static bool there;
-static HANDLE c_make(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t *n) { const std::wstring s=n; error_=there?183:0; return (HANDLE)(size_t)(s==L"UI_FUNCDB_SHAREDINFO_MEMORY" ? 1 : s==L"UI_FUNCDB_QUEUE_FUNCTION_02" ? 2 : 3); }
-static void *c_map(HANDLE h,DWORD how,DWORD,DWORD,DWORD) { assert(how==4 && there); return h==(HANDLE)1 ? list_ : h==(HANDLE)2 ? queue_ : other; }
+static HANDLE c_make(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t *n) { const std::wstring s=n; if(s==L"UI_FUNCDB_QUEUE_EVENT") { error_=events_?183:0; return (HANDLE)4; } error_=there?183:0; return (HANDLE)(size_t)(s==L"UI_FUNCDB_SHAREDINFO_MEMORY" ? 1 : s==L"UI_FUNCDB_QUEUE_FUNCTION_02" ? 2 : 3); }
+static void *c_map(HANDLE h,DWORD how,DWORD,DWORD,DWORD) { if(h==(HANDLE)4) { assert(how==6 && events_); return events; } assert(how==4 && there); return h==(HANDLE)1 ? list_ : h==(HANDLE)2 ? queue_ : other; }
 static void *instance_; static bool named; static std::string told; static bool has=true;
 static void *i_get() { return instance_; } static void *i_make(void *p) { assert(p==present::face); return instance_=p; } static void *i_text(void *p,const wchar_t *s) { assert(p==present::name && std::wstring(s)==L"CarPlay"); named=true; return p; }
 static int i_tell(unsigned app,const void *n,int on) { assert(app==12 && n==present::name && named); told+=on?'1':'0'; return 0; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"CreateFileMappingW") return (void*)c_make; if(s==L"MapViewOfFile") return (void*)c_map; if(!has) return 0;
-    if(!s.find(L"?GetInstance@")) return (void*)i_get; if(!s.find(L"??_FIPI")) return (void*)i_make; if(!s.find(L"??0NString")) return (void*)i_text; assert(!s.find(L"?NotifyApplicationStateEvent@")); return (void*)i_tell; }
+    if(!s.find(L"?GetInstance@")) return (void*)i_get; if(!s.find(L"??_FIPI")) return (void*)i_make; if(!s.find(L"??0NProc")) return (void*)+[](void *p) { return p; };
+    if(!s.find(L"?Create@NProcSync")) return (void*)+[](void*,const wchar_t *n) { assert(std::wstring(n)==L"UI_FUNCDB_QUEUE_SYNC_EVENT"); return 1; }; if(!s.find(L"?Create@NProcWait")) return (void*)+[](void*,const wchar_t *n,int k) { assert(std::wstring(n)==L"UI_FUNCDB_CLIENT_EVENTWAIT_NAME" && !k); return 1; };
+    if(!s.find(L"?SynchronizeStart@")) return (void*)+[](const void*,unsigned ms) { assert(ms==500); locks+=free_; return (int)free_; }; if(!s.find(L"?SynchronizeEnd@")) return (void*)+[](const void*) { if(free_) --locks; }; if(!s.find(L"?Notify@NProcWait")) return (void*)+[](const void*) { assert(!locks); ++rings; };
+    if(!s.find(L"??0NString")) return (void*)i_text; assert(!s.find(L"?NotifyApplicationStateEvent@")); return (void*)i_tell; }
 static void name(unsigned i,const char *n) { auto *w=(WORD*)(list_+1)+(0x88+128*i)/2; for(;;n++) { *w++=*n; if(!*n) break; } }
 static unsigned *q=queue_+1;
+// The HMI: reads what was put there, as it does, and empties it
+static std::string hear() { std::string o; unsigned *e=events+1; auto text=[&] { const unsigned n=e[4+e[2]/4]; e[2]+=4; std::string s; for(unsigned i=0;i<n;i++) s+=(char)((WORD*)&e[4+e[2]/4])[i]; e[2]+=(n*2+3)/4*4; return s; }; auto word=[&] { const unsigned v=e[4+e[2]/4]; e[2]+=4; return v; };
+    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { assert(text()=="DiPO"); const std::string s=text(); assert(!word()); assert(word()==1); o+=s.substr(6,3)+std::to_string(word())+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
 static void look(int n=3) { while(n--) wheel::step(); }
 // A question with its values, then what is left of it. answer: -1 none
 static void ask(unsigned f,std::vector<unsigned> v,int answer=-1,bool seen=true) {
@@ -47,5 +54,14 @@ int main() {
     static unsigned from; from=clock_; tick=[] { const unsigned t=clock_-from; present::wanted=(t>500 && t<3000) || (t>4000 && t<9000) || (t>20000); if(t>30000) present::over=1; if(t==3900) assert(told=="1"); if(t==13000) assert(told=="10"); };
     assert(!present::run(0) && told=="1010");
     told=""; present::over=0; from=clock_; tick=[] { present::over=clock_-from>2000; }; present::wanted=0; present::run(0); assert(told=="");
+    // The tiles. Without the events, or with others than we know, nothing is written
+    assert(tiles::looked && !tiles::usable); tiles::looked=false; tiles::active=tiles::Unknown; events_=true; events[1]=0x1000; tiles::step(true,true,true); assert(!tiles::usable && !events[2]);
+    events[1]=0x40000; tiles::looked=false; tiles::active=tiles::Unknown; tiles::step(false,true,true); assert(!tiles::looked);
+    tiles::step(true,false,false); assert(tiles::usable && events[4]==1 && rings==1 && hear()=="Act0 " || (puts(said.c_str()),0));
+    tiles::step(true,true,true); { const std::string s=hear(); assert(s=="Sou1 Med1 " && events[1]==0x40000); } tiles::step(true,true,true); assert(hear()=="");
+    said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 ");
+    tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
+    // The lock is not to be had, or it is full: left alone
+    free_=false; rings=0; tiles::step(true,true,true); assert(!rings && !events[2]); free_=true; events[2]=0x40000-8; tiles::play(tiles::Pauses); assert(!rings && events[2]==0x40000-8); events[2]=0;
     has=false; present::over=0; present::wanted=1; tick=0; assert(present::run(0)==1); puts(said.c_str()); puts("OK");
 }
