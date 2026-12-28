@@ -19,6 +19,7 @@ enum : unsigned { Hidden=1200, Seen=3500 };              // ms: after which a wi
 static unsigned full;                                     // how often the window was asked to come on the whole screen
 static unsigned forward;                                  // after a choice: when the hidden window was asked to come forward
 static void (*opens)();                                   // called when we open the app (fourth.h)
+static void (*hides)();                                   // called when it stays hidden after a choice (fourth.h)
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
     void *a=i ? (void*)GetProcAddressW(i,L"?RequestActivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@H@Z") : 0,*t=s ? (void*)GetProcAddressW(s,L"??0NString@@QAA@PB_W@Z") : 0;
@@ -68,9 +69,10 @@ static bool step(unsigned window,bool seen) {
         if(there) {
             if(asked) { ihu_log(L"[reopen] our window is back after %u ms",t-asked); again=(t+2000)|1; asked=0; began=0; chosen=0; }
             else if(seen) { if((int)(t-began)>(int)Seen) { began=0; chosen=0; } }     // it was never closed
-            // Hidden, but not ended (logi36): it is asked to come forward, then ended and opened anew
-            else if(!forward) { forward=t|1; ++full; if(opens) opens(); }
-            else if((int)(t-forward)>=(int)Hidden) { ihu_log(L"[reopen] our window stays hidden after the choice"); began=0; chosen=0; door=(t-Door)|1; }
+            // Hidden, but not ended (logi36): it is asked to come forward, and else left alone. Ended and opened anew it stayed hidden as
+            // well, and the sound was gone (logi38): the window plays it, seen or not.
+            else if(!forward) { forward=t|1; ++full; if(opens) opens(); if(hides) hides(); }
+            else if((int)(t-forward)>=(int)Hidden) { ihu_log(L"[reopen] our window stays hidden after the choice, and plays on"); began=0; chosen=0; }
         } else if(!asked || (int)(t-asked)>(int)Patience) {
             if(!looked) { looked=true; library(); }
             if(!activate || !text || tries>=Tries) { if(tries) ihu_log(L"[reopen] our window does not come back"); began=0; chosen=0; }

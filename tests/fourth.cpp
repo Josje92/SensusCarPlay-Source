@@ -28,6 +28,9 @@ int main() {
     mine=0; begin(L"\\x\\"); assert(mine==8); mine=0; a=0x63; run(9,true); assert(a==0x63); mine=8;
     // It cannot be written: no quarrel. Again and again: enough is enough
     may=false; run(30,true); assert(a==0x63 && written==Tries); may=true; written=0; for(int i=0;i<40;i++) { a=0x63; run(5,true); } assert(wrote.size()==2+2*Tries && a==0x63);
+    // Chosen, and we stay hidden: with our own note the HMI is told once and nothing is written; the radio's is changed; another app's is left alone
+    { written=0; const size_t w=wrote.size(); a=0x64; n=8; run(2,false); hidden(); assert(run(9,false)==1 && wrote.size()==w); a=0x64; n=9; hidden(); assert(!run(9,false) && n==9 && wrote.size()==w && mine==8);
+      a=0x63; n=0; hidden(); assert(run(9,false)==1 && a==0x64 && n==8 && wrote.size()==w+2); there=false; hidden(); assert(!run(3,false) && !waiting); there=true; run(3,false); a=0x63; n=0; }
     // Nonsense, a program that has ended, another one
     written=0; mem[0x300008]=0; run(9,true); assert(a==0x63); mem[0x300008]=2; there=false; run(9,true); assert(!hmi); there=true; run(9,true); assert(a==0x64);
     drop(); a=0x63; mem[0x200000]=0x1f18d9c; run(9,true); assert(never && a==0x63); drop(); assert(!handles); puts("OK");

@@ -50,6 +50,10 @@ static void learn(unsigned v) {
     WriteFile(h,&v,4,&n,0); CloseHandle(h);
 }
 static void opened() { trusted=false; same=0; }           // by us: the note may be of any app
+// Chosen on the driver display, and our window stays hidden. The film of logi38 shows the radio's CarPlay in the tile while the note
+// still says ours: then nothing is written, the HMI is only told once to look at the note. Whether that is enough has to be seen in the car.
+static bool waiting;
+static void hidden() { waiting=true; lookAt=0; }
 // seen: our window is on the screen. True once when the HMI is to look at the tile anew
 static bool step(bool seen) {
     static unsigned note[8];
@@ -58,15 +62,21 @@ static bool step(bool seen) {
     lookAt=t|1;
     if(!hmi && !find()) return false;
     const unsigned at=place(note);
-    if(!at) { drop(); return false; }
+    if(!at) { if(waiting) ihu_log(L"[fourth] after the choice the note cannot be read"); waiting=false; drop(); return false; }
     if(note[6]!=app || note[7]!=number) {
         ihu_log(L"[fourth] the tile is of app %u, number %u (99 the radio's CarPlay, 100 one like ours)",note[6],note[7]);
         if(app) trusted=true;                             // somebody has put another one there, and it was not us
         app=note[6]; number=note[7]; same=0;
     }
-    if(!seen) { same=0; return false; }
-    if(++same<3) return false;                            // for a second
-    if(app==App && number && trusted && number!=mine) learn(number);
+    const bool now=waiting; waiting=false;
+    if(now) {
+        ihu_log(L"[fourth] after the choice the note says app %u, number %u; ours is %u",app,number,mine);
+        if(app==App && mine && number==mine) return true;
+    } else {
+        if(!seen) { same=0; return false; }
+        if(++same<3) return false;                        // for a second
+    }
+    if(!now && app==App && number && trusted && number!=mine) learn(number);
     if(app!=OwnCarPlay || !mine || written>=Tries) return false;
     // The number first: with the radio's CarPlay it says nothing
     const unsigned v[2]={mine,App}; DWORD n=0;
