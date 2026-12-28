@@ -2,6 +2,7 @@
 #define TEST
 #include "../src/receiver.cpp"
 #include "../src/wipe.h"
+#include "../src/libraries.h"
 #undef ihu_log
 static bool refuse,silent; static int first0;
 #include <sys/socket.h>
@@ -71,12 +72,12 @@ static DWORD f_open(const wchar_t*,unsigned a,void*,const wall::Session *s,HANDL
 static DWORD f_add(HANDLE,const wall::Filter *f,void*,void*) { for(unsigned i=0;i<f->count;i++) for(unsigned k=0;k<i;k++) if(!memcmp(&f->conditions[i].field,&f->conditions[k].field,16)) return 0x8032002a; if(refuse && f->action==0x1002) return 5; assert(!memcmp(&f->sublayer,&layer,16)); std::string s=f->action==0x1002 && f->flags==8?"let ":f->action==0x1001 && !f->flags?"stop ":"?"; s+=!memcmp(&f->layer,&wall::In6,16)?"in6 ":!memcmp(&f->layer,&wall::In4,16)?"in4 ":!memcmp(&f->layer,&wall::Out4,16)?"out4 ":"out6 "; assert(!memcmp(&f->conditions[0].field,&wall::Protocol,16)); s+=std::to_string(f->conditions[0].value.u)+(!memcmp(&f->conditions[1].field,&wall::LocalPort,16)?" own ":" far ")+std::to_string(f->conditions[1].value.u); rules.push_back(s); return 0; }
 static int w_state(unsigned,int,int,void*,int*);
 // ---- the radio's navigation, for programs.h
-static Bytes image(16384); static int step_;
+static Bytes image(16384); static int step_; static bool headless;
 static HANDLE t_snap(DWORD f,DWORD) { step_=0; return (HANDLE)(size_t)(f&15); } static BOOL t_close(HANDLE) { return 1; }
 static BOOL t_proc(HANDLE h,void *v) { assert(h==(HANDLE)2); auto &p=*(programs::Process*)v; assert(p.size==sizeof p); const wchar_t *n[]={L"NK.EXE",L"navi.exe",L"dipo.exe"}; if(step_>2) return 0; wcscpy(p.exe,n[step_]); p.id=50+step_++; p.base=0x10000; return 1; }
-static BOOL t_mod(HANDLE h,void *v) { assert(h==(HANDLE)8); auto &p=*(programs::Module*)v; assert(p.size==sizeof p); const wchar_t *n[]={L"MapDraw.dll",L"coredll.dll",L"Text.dll",L"graphicslib.dll",L"navi_main.dll"}; if(step_>4) return 0; wcscpy(p.name,n[step_]); p.base=step_>2 ? 0x10000 : 0; wsprintfW(p.path,L"%s",step_?L"":L"\\SD2\\APL\\MapDraw.dll"); ++step_; return 1; }
+static BOOL t_mod(HANDLE h,void *v) { assert(h==(HANDLE)8); auto &p=*(programs::Module*)v; assert(p.size==sizeof p); const wchar_t *n[]={L"MapDraw.dll",L"coredll.dll",L"Text.dll",L"graphicslib.dll",L"navi_main.dll"}; if(step_>4) return 0; wcscpy(p.name,n[step_]); p.base=step_>2 ? 0x10000 : headless ? 0x90000 : 0; p.bytes=headless && step_!=2 ? 16384 : 0; wsprintfW(p.path,L"%s",step_?L"":L"\\SD2\\APL\\MapDraw.dll"); ++step_; return 1; }
 static HANDLE t_open(DWORD,BOOL,DWORD id) { assert(id>=50 && id<=52); return (HANDLE)(size_t)id; } static HANDLE t_load(const wchar_t *n,HANDLE,DWORD f) { assert(f==1); return std::wstring(n)==L"libIMGegl.dll" ? 0 : (HANDLE)0xbf8bfb1c; }
-static BOOL t_read(HANDLE id,const void *a,void *to,DWORD n,DWORD *got) { const size_t at=(size_t)a-0x10000; assert(id==(HANDLE)51 || id==(HANDLE)52 || id==(HANDLE)0x42); if(at+n>image.size()) return 0; if(at==8192) return 0; memcpy(to,&image[at],n); *got=n; return 1; }
+static BOOL t_read(HANDLE id,const void *a,void *to,DWORD n,DWORD *got) { const size_t at=(size_t)a-0x10000; assert(id==(HANDLE)51 || id==(HANDLE)52 || id==(HANDLE)0x42); if(at+n>image.size()) return 0; if(at==8192 || (headless && !at)) return 0; memcpy(to,&image[at],n); *got=n; return 1; }
 static BOOL rnd(DWORD n,BYTE *p) { arc4random_buf(p,n); return 1; }
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; }
 namespace shared { static bool open() { area=new Area(); area->air.on=air; return true; } }
@@ -89,11 +90,14 @@ int main(int c,char **v) {
       static int beats; programs::save(L"\\UH1\\S",[]{ ++beats; }); puts(said.substr(said.find("[programs]")-5).c_str());
       assert(beats && disk[L"\\UH1\\S\\MapDraw.dll"]==big && !disk.count(L"\\UH1\\S\\Text.dll") && disk[L"\\UH1\\S\\GraphicsLib.dll"].size()==5000 && disk[L"\\UH1\\S\\Navi.exe"].size()==6000); auto &d=disk[L"\\UH1\\S\\Navi-pamiec.bin"]; assert(d.size()==16384 && d[12288]==7 && !memcmp(&d[4116],w,16));
       assert(said.find("libIMGegl.dll cannot be loaded")!=said.npos && disk[L"\\UH1\\S\\GraphicsLib-pamiec.bin"]==d && disk[L"\\UH1\\S\\navi_main-dane.bin"]==d && said.find("wsegl-pamiec.bin: nothing at 0")!=said.npos && said.find("640 x 480 at 11014: 1ceec000 1cdc0000")!=said.npos && said.find("unread pages 1")!=said.npos);
-      // The button: everything that DiPO.exe has loaded. A second time only what is not whole.
-      image[0x3c]=128; image[128+0x51]=64; const std::wstring L1=L"\\UH1\\L\\"; programs::libraries(L"\\UH1\\L",[]{});
-      assert(programs::parted==5 && programs::partsDone==5 && programs::kept==2 && disk[L1+L"navi_main.dll-pamiec.bin"]==d && disk[L1+L"graphicslib.dll-pamiec.bin"]==d && !disk.count(L1+L"Text.dll-pamiec.bin"));
-      disk[L1+L"navi_main.dll-pamiec.bin"].resize(8192); disk[L1+L"graphicslib.dll-pamiec.bin"][12288]=9; programs::libraries(L"\\UH1\\L",[]{});
-      assert(programs::kept==2 && disk[L1+L"navi_main.dll-pamiec.bin"]==d && disk[L1+L"graphicslib.dll-pamiec.bin"][12288]==9); }
+      // The button: what DiPO.exe has loaded, read out of it; its first page cannot be read, as in the car. A second time only what is not whole.
+      const std::wstring L1=L"\\UH1\\SensusCarPlay\\",O1=L"\\X\\data\\",E=L"-pamiec.bin"; Bytes w4=image; for(int i=0;i<4096;i++) w4[i]=w4[8192+i]=0; headless=true;
+      auto go=[&]{ libraries::state=0; libraries::start(L"\\X\\"); assert(libraries::state==1); for(int i=0;i<3000 && libraries::state==1;i++) { usleep(1000); libraries::look(); } };
+      go(); assert(libraries::state==2 && libraries::count==3 && libraries::kept==2 && libraries::done==3 && disk[L1+L"navi_main.dll"+E]==w4 && disk[L1+L"graphicslib.dll"+E]==w4 && !disk.count(L1+L"MapDraw.dll"+E) && !disk.count(L1+L"coredll.dll"+E) && !disk.count(O1+L"navi_main.dll"+E));
+      disk[L1+L"navi_main.dll"+E].resize(8192); disk[L1+L"graphicslib.dll"+E][12288]=9; go();
+      assert(libraries::kept==2 && disk[L1+L"navi_main.dll"+E]==w4 && disk[L1+L"graphicslib.dll"+E][12288]==9);
+      // Already read, but not on the stick yet
+      disk[O1+L"navi_main.dll"+E]=Bytes(16384,5); disk.erase(L1+L"navi_main.dll"+E); go(); assert(libraries::kept==2 && disk[L1+L"navi_main.dll"+E]==Bytes(16384,5)); puts(said.substr(said.find("[libraries]")).c_str()); for(auto &t:workers) if(t.joinable()) t.join(); }
     puts("OK"); return 0; }
     refuse=c>1 && !strcmp(v[1],"no"); silent=c>1 && !strcmp(v[1],"silent");
     if(c>1 && !strcmp(v[1],"air")) {

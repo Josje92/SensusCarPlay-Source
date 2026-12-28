@@ -49,7 +49,8 @@ Item {
     property int libraryDone: 0
     property int libraryCount: 0
     property int libraryKept: 0
-    property string libraryGuide: libraries===1 ? "Copying the DiPO libraries"+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the USB stick in and this screen open." :
+    property int libraryCopying: 0
+    property string libraryGuide: libraries===1 ? (libraryCopying ? "Copying to the USB stick" : "Reading the DiPO libraries")+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the stick in and this screen open." :
         libraries===2 ? "Saved "+libraryKept+" of "+libraryCount+" DiPO libraries. You can remove the USB stick." :
         libraries===3 ? "No USB stick found. Plug one in and tap again." : "The DiPO libraries could not be copied. The report on the USB stick says why."
     // CarPlay without a cable: 1 it works, 2 it is over, 3 it broke off. How far it came over Bluetooth;
@@ -115,7 +116,7 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.15.2"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.15.3"
         }
         Text {
             id: help
