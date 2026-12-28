@@ -8,7 +8,7 @@ namespace voice {
 using shared::area; using shared::Sound;
 struct Format { WORD tag,channels; DWORD rate,bytes; WORD block,bits,extra; };
 struct Header { char *data; DWORD length,recorded,user,flags,loops; Header *next; DWORD reserved; };
-enum : unsigned { Done=1, Frames=480, Buffers=6, MicSamples=320, MicBuffers=6 };
+enum : unsigned { Done=1, Frames=480, Buffers=6, MicSamples=480, MicBuffers=6 };
 static HANDLE core;
 template<class F> static bool take(F &f,HANDLE dll,const wchar_t *name) { *(void**)&f=dll ? (void*)GetProcAddressW(dll,name) : 0; if(!f) ihu_log(L"[sound] missing %s",name); return f!=0; }
 // ---- whose the sound is
@@ -80,6 +80,7 @@ static Play plays[2];
 static int level=256;
 static unsigned waiting(int i) { Sound &s=area->sound[i]; return (__atomic_load_n(&s.in,__ATOMIC_ACQUIRE)-s.out)/(s.channels ? s.channels : 1); }
 static void drop(int i) { Sound &s=area->sound[i]; __atomic_store_n(&s.out,__atomic_load_n(&s.in,__ATOMIC_ACQUIRE),__ATOMIC_RELEASE); plays[i].on=false; }
+static unsigned part=Frames;                              // of the output's samples, written at a time
 // Adds a stream to the mix, brought to the output's rate. It starts with 80 ms in hand, and again after a gap.
 static bool add(int i,int *mix,unsigned rate,int loud) {
     Sound &s=area->sound[i]; Play &p=plays[i];
@@ -95,7 +96,7 @@ static bool add(int i,int *mix,unsigned rate,int loud) {
     // The phone's clock runs faster, or something held us up. Speech is never cut.
     if(s.kind==1 && have>from/2) { const unsigned cut=have-from*15/100; s.out+=cut*c; have-=cut; ++area->cuts; }
     const unsigned step=(from<<16)/rate;
-    for(unsigned k=0;k<Frames;k++) {
+    for(unsigned k=0;k<part;k++) {
         if(have<2) { p.on=false; if(s.on) ++area->gaps; break; }
         const unsigned at=s.out; const int f=(int)(p.pos>>8);
         const int a=s.data[at%Sound::Size],b=s.data[(at+c)%Sound::Size],left=a+((b-a)*f>>8);
@@ -117,7 +118,7 @@ static void fill(short *out,unsigned rate) {
     const int low=area->sound[0].kind==1 ? 90 : 256;      // music is softer while somebody speaks
     if(voice) level=level>low+16 ? level-16 : low; else level=level<252 ? level+4 : 256;
     add(0,mix,rate,level);
-    for(unsigned i=0;i<Frames*2;i++) out[i]=(short)(mix[i]>32767 ? 32767 : mix[i]<-32768 ? -32768 : mix[i]);
+    for(unsigned i=0;i<part*2;i++) out[i]=(short)(mix[i]>32767 ? 32767 : mix[i]<-32768 ? -32768 : mix[i]);
 }
 // ---- playing
 static int (*wOpen)(HANDLE*,unsigned,const Format*,DWORD,DWORD,DWORD),(*wPrepare)(HANDLE,Header*,unsigned),(*wUnprepare)(HANDLE,Header*,unsigned),(*wWrite)(HANDLE,Header*,unsigned),(*wReset)(HANDLE),(*wClose)(HANDLE);
@@ -220,11 +221,16 @@ static bool playLent() {
     const Format tries[]={{1,(WORD)s.channels,s.rate,s.rate*s.channels*2,(WORD)(s.channels*2),16,0},{1,2,48000,192000,4,16,0},{1,2,44100,176400,4,16,0}};
     HANDLE out=0; unsigned k=0,written=0; int e=1; bool good=true; unsigned c,rate,in,came,ended;
 next:
-    for(;k<3;k++) { e=wOpen(&out,d,&tries[k],0,0,0); ihu_log(L"[lent] output %d at %u Hz, %u channels: %d (0 is good)",(int)d,tries[k].rate,tries[k].channels,e); if(!e) break; }
+    for(;k<3;k++) {
+        e=wOpen(&out,d,&tries[k],0,0,0);
+        for(int n=0;e==4 && s.call && n<10 && turnSeen==turn && s.on;n++) { Sleep(100); e=wOpen(&out,d,&tries[k],0,0,0); look(); }      // 4: another still has it; the radio's own CarPlay waits for it, too
+        ihu_log(L"[lent] output %d at %u Hz, %u channels: %d (0 is good)",(int)d,tries[k].rate,tries[k].channels,e); if(!e) break;
+    }
     if(e) { if(second!=~0u && d!=second) { d=second; k=0; goto next; } lent::stop(); return false; }
     c=tries[k].channels; rate=tries[k].rate;
+    part=s.call ? rate/100 : (unsigned)Frames;            // short ones for a call: nobody likes to be answered late
     good=true; stuck=false; written=0;
-    for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*c*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] buffer: %d",e); good=false; } header[i].flags|=Done; }
+    for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=part*c*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] buffer: %d",e); good=false; } header[i].flags|=Done; }
     callNew=false;                                        // the radio has been asked already
     in=s.in; came=GetTickCount(); ended=0;
     for(unsigned i=0;good;i=(i+1)%Buffers) {
@@ -248,7 +254,7 @@ next:
         // The phone sends all the time. Without this the radio would stay quiet when the receiver has gone.
         if(now-came>silent) { ihu_log(L"[lent] nothing comes from the phone"); wanted=false; break; }
         fill(mixed,rate);
-        for(unsigned n=0;n<Frames;n++) if(c==2) { samples[i][2*n]=mixed[2*n]; samples[i][2*n+1]=mixed[2*n+1]; } else samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
+        for(unsigned n=0;n<part;n++) if(c==2) { samples[i][2*n]=mixed[2*n]; samples[i][2*n+1]=mixed[2*n+1]; } else samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
         *flags&=~(DWORD)Done;
         if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] writing: %d",e); good=false; break; }
         ++written;
@@ -257,7 +263,7 @@ next:
     if(good) for(auto &h:header) { const unsigned t=GetTickCount(); while(!(*(volatile DWORD*)&h.flags&Done) && GetTickCount()-t<200) Sleep(3); }
     wReset(out);
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
-    wClose(out);
+    wClose(out); part=Frames;
     // This output takes nothing: the other one, while the radio still holds back.
     if(stuck && second!=~0u && d!=second && turnSeen==turn && s.on) { d=second; k=0; out=0; ihu_log(L"[lent] the other output is tried"); goto next; }
     lent::stop();
@@ -316,19 +322,33 @@ static DWORD run(void*) {
         if(failed) Sleep(500);
     }
 }
-// ---- the microphone, 16 kHz, for as long as the phone wants it
+// ---- the microphone, for as long as the phone wants it: 16 kHz, in a call at the phone's own rate
+// What the radio's own CarPlay (dipoadapter.dll) tells the microphone's driver before a call, and takes back after it: 6b the
+// way it is used, 2 a conversation; 75 the band, 1 wide; 64 and 65 begin and end taking the loudspeakers' sound out of it.
+static int (*message)(HANDLE,unsigned,DWORD,DWORD);
+static void order(unsigned d,unsigned what,unsigned value) {
+    volatile DWORD answer=6;
+    const int e=message((HANDLE)(size_t)d,what,value,(DWORD)(size_t)&answer);
+    ihu_log(L"[mic] the driver is told %x, %u: %d, it says %u",what,value,e,(unsigned)answer);
+}
+static void converse(unsigned d,bool on,unsigned rate) {
+    if(!message || (!on && !area->micMode)) return;
+    if(on) { area->micMode=1; order(d,0x6b,2); order(d,0x75,rate>8000); order(d,0x64,0); }
+    else { order(d,0x65,0); order(d,0x75,0); order(d,0x6b,0); area->micMode=0; }
+}
+static unsigned heardAt=16000;                            // its rate
 static void put(const short *p,unsigned n) {
     static unsigned pos; static int before;
     const unsigned rate=area->micRate; unsigned in=area->micIn;
     if(rate<8000 || rate>48000) return;
-    const unsigned step=(16000u<<16)/rate;
+    const unsigned step=(heardAt<<16)/rate;
     for(unsigned i=0;i<n;i++) { for(;pos<65536;pos+=step) area->mic[in++%shared::Area::MicSize]=(short)(before+((p[i]-before)*(int)(pos>>8)>>8)); pos-=65536; before=p[i]; }
     __atomic_store_n(&area->micIn,in,__ATOMIC_RELEASE);
 }
 static void silence(unsigned ms) {
     static const short none[320]={};
     if(ms>200) ms=200;
-    for(unsigned n=ms*16;n;) { const unsigned k=n<320 ? n : 320; put(none,k); n-=k; }
+    for(unsigned n=ms*heardAt/1000;n;) { const unsigned k=n<320 ? n : 320; put(none,k); n-=k; }
 }
 // The car's microphone is quiet: a voice reaches 700 to 1200 of 32767, and an assistant takes that
 // for silence. Raised up to ten times. While the phone speaks it is lowered instead: nothing here
@@ -355,22 +375,28 @@ enum { Unasked, Second, First, Again };
 static volatile int how;
 static bool hear() {
     static short samples[MicBuffers][MicSamples]; static Header header[MicBuffers];
-    const Format f={1,1,16000,32000,2,16,0};
+    const bool call=area->sound[0].call!=0; const unsigned turn=turnSeen,want24=area->micRate;
+    heardAt=call && (want24==8000 || want24==24000) ? want24 : 16000;
+    const Format f={1,1,heardAt,heardAt*2,2,16,0}; const unsigned size=heardAt/50;
+    // In a call the radio is asked first (lent.h); until then the phone gets silence.
+    for(unsigned n=0;call && n<50 && lent::have!=lent::Phone && !(lent::looked && !lent::usable) && area->micRate && turnSeen==turn;n++) { Sleep(20); silence(20); }
     const Member want=how==First ? askMic : how!=Unasked ? askMicInfo : 0,give=how==First ? giveMic : how!=Unasked ? giveMicInfo : 0;
     if(want) { volatile int &mine=how==First ? micOurs : micInfoOurs; const int r=want(resources)&255; const bool got=wait(mine,300); ihu_log(L"[mic] nothing is heard; asked for the %s: %d, it is %s",how==First ? L"first" : L"second",r,got ? L"ours" : L"not ours"); }
-    HANDLE in=0; int e=mic.open(&in,device(0),&f,0,0,0);
+    const unsigned d=device(0);
+    if(call) converse(d,true,heardAt);
+    HANDLE in=0; int e=mic.open(&in,d,&f,0,0,0);
     if(e) e=mic.open(&in,~0u,&f,0,0,0);
     ihu_log(L"[mic] opened: %d (0 is good)",e);
-    if(e) { if(want && give) give(resources); return false; }
+    if(e) { converse(d,false,0); if(want && give) give(resources); return false; }
     const unsigned began=GetTickCount(); bool dead=false;
     unsigned sent=0,last=GetTickCount(); int peak=0,out=0; bool good=true;
     top=1000; gain=2560;
-    for(unsigned i=0;i<MicBuffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=MicSamples*2; mic.prepare(in,&header[i],sizeof(Header)); mic.add(in,&header[i],sizeof(Header)); }
+    for(unsigned i=0;i<MicBuffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=size*2; mic.prepare(in,&header[i],sizeof(Header)); mic.add(in,&header[i],sizeof(Header)); }
     mic.start(in);
     for(unsigned i=0;area->micRate;) {
         if(!(*(volatile DWORD*)&header[i].flags&Done)) { if(GetTickCount()-last>3000) { ihu_log(L"[mic] nothing comes"); good=false; break; } Sleep(4); continue; }
         last=GetTickCount();
-        unsigned n=header[i].recorded/2; if(n>MicSamples) n=MicSamples;
+        unsigned n=header[i].recorded/2; if(n>size) n=size;
         for(unsigned k=0;k<n;k+=7) { const int v=samples[i][k]<0 ? -samples[i][k] : samples[i][k]; if(v>peak) peak=v; }
         if(area->sound[0].call && how<Again && peak<60 && GetTickCount()-began>1500) { dead=true; break; }
         raise(samples[i],n);
@@ -381,6 +407,7 @@ static bool hear() {
         i=(i+1)%MicBuffers;
     }
     mic.reset(in); for(auto &h:header) mic.unprepare(in,&h,sizeof(Header)); mic.close(in);
+    converse(d,false,0);
     ihu_log(L"[mic] closed after %u samples, the loudest %d, raised %d%s",sent,peak,out,dead ? L", dead" : L"");
     if(want && give) { give(resources); if(how==First) micOurs=0; else micInfoOurs=0; }
     if(dead) { how=how+1; mute(media,0); }
@@ -389,9 +416,13 @@ static bool hear() {
 static DWORD listen(void*) {
     while(!core) Sleep(200);
     const bool can=take(mic.open,core,L"waveInOpen")&take(mic.close,core,L"waveInClose")&take(mic.prepare,core,L"waveInPrepareHeader")&take(mic.unprepare,core,L"waveInUnprepareHeader")&take(mic.add,core,L"waveInAddBuffer")&take(mic.start,core,L"waveInStart")&take(mic.reset,core,L"waveInReset");
+    *(void**)&message=(void*)GetProcAddressW(core,L"waveInMessage");
+    if(!message) ihu_log(L"[mic] the driver cannot be told of a call");
+    bool left=area->micMode!=0;                           // the radio ended this program in the middle of a call
     unsigned fed=GetTickCount(),bad=0;
     for(;;) {
         Sleep(20);
+        if(left && resources) { left=false; converse(device(0),false,0); }
         const unsigned t=GetTickCount(),turn=__atomic_load_n(&turnSeen,__ATOMIC_ACQUIRE);
         if(!area->micRate) { fed=t; continue; }
         // The phone wants something without a break: silence when the microphone is closed.

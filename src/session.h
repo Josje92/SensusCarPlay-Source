@@ -221,9 +221,10 @@ static void display(Node *to,bool map) {
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
     w.set(d,"cornerMasks",w.truth(false)); w.set(d,"adjacentViewAreas",w.array());
     w.set(d,"uiAppearanceMode",0u); w.set(d,"uiAppearanceSetting",0u); w.set(d,"mapAppearanceMode",0u); w.set(d,"mapAppearanceSetting",0u);
-    // On the driver display the gauges leave 464 x 370 of the surface free.
+    // On the driver display the gauges leave 464 x 380 of the surface free, from line 34 (dim.h). The directions
+    // begin 8 lines lower, or they would touch the upper edge of the map.
     Node *v=area(0,0,wide,high);
-    Node *safe=w.set(v,"safeArea",map ? area(88,34,464,370) : area(0,0,wide,high));
+    Node *safe=w.set(v,"safeArea",map ? area(88,42,464,370) : area(0,0,wide,high));
     w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
     w.set(v,"viewAreaTransitionControl",w.truth(false)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     w.add(w.set(d,"viewAreas",w.array()),v);
@@ -267,11 +268,11 @@ static unsigned info() {
     const char *names[]={0,"default","media","telephony","speechRecognition","alert"};
     for(const char *n:names) latency(a,100,n);
     latency(a,101,0); latency(a,101,"default");
-    // Plain samples only: nothing here unpacks AAC or Opus.
+    // Plain samples only: nothing here unpacks AAC or Opus. A call at 8, 16 or 24 kHz, as the radio's own CarPlay offers it: the voices' output takes no other.
     a=w.set(r,"audioFormats",w.array());
     const unsigned pcm=0xffc,mono=0x554;
     format(a,100,"compatibility",pcm,mono); format(a,101,"compatibility",pcm,0); format(a,100,"default",pcm,mono); format(a,100,"alert",pcm,0);
-    format(a,100,"media",0x800,0); format(a,100,"telephony",mono,mono); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",pcm,0);
+    format(a,100,"media",0x800,0); format(a,100,"telephony",0x54,0x54); format(a,100,"speechRecognition",mono,mono); format(a,101,"default",pcm,0);
     a=w.set(r,"extendedFeatures",w.array());
     w.add(a,w.text("vocoderInfo")); w.add(a,w.text("enhancedRequestCarUI"));
     a=w.set(r,"displays",w.array());
@@ -281,6 +282,7 @@ static unsigned info() {
     return w.finish(r,message,sizeof message);
 }
 // ---- the lines
+static volatile unsigned letGo;                           // the phone has said disableBluetooth
 struct Request { const char *method,*path; unsigned methodSize,pathSize,cseq,cseqSize,type; const char *cseqText; const u8 *body; unsigned size; };
 static bool begins(const char *s,unsigned n,const char *with) { const unsigned k=plist::length(with); return n>=k && !memcmp(s,with,k); }
 static bool ends(const char *s,unsigned n,const char *with) { const unsigned k=plist::length(with); return n>=k && !memcmp(s+n-k,with,k); }
@@ -678,7 +680,8 @@ bool Line::handle(const Request &r) {
             const Ref all=p.get(p.get(p.root(),"params"),"resources");
             for(unsigned i=0;i<p.items(all) && i<4;i++) { const Ref o=p.item(all,i); ihu_log(L"[control]   of the %s: %u, for good %u",p.small(p.get(o,"resourceID"))==2 ? L"sound" : L"screen",p.small(p.get(o,"entity")),p.small(p.get(o,"permanentEntity"))); }
         }
-        if(plist::length(t)==16 && !memcmp(t,"disableBluetooth",16)) {               // not done yet: how to ask the car for it is not known
+        if(plist::length(t)==16 && !memcmp(t,"disableBluetooth",16)) {               // release.h
+            letGo=1;
             char id[40]={}; p.text(p.get(p.get(p.root(),"params"),"deviceID"),id,sizeof id);
             ihu_log(L"[control]   for an address of %u characters, %s",plist::length(id),!memcmp(id,macText,sizeof macText) ? L"the one we gave" : L"another than we gave");
         }

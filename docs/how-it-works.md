@@ -41,7 +41,7 @@ of two displays:
 | | Size | |
 |---|---|---|
 | centre | 748 × 856 | with a touch screen |
-| driver display | 640 × 480, of which 464 × 370 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
+| driver display | 640 × 480, of which 464 × 380 are free of the gauges | `maps:/car/instrumentcluster?showCompass=no&showETA=yes&showSpeedLimit=user` |
 
 With that address the phone chooses the driver display's content itself. Google Maps brings its own picture there, with its information.
 
@@ -97,9 +97,11 @@ The car gives its sound to one program at a time. Seen in the car: it was given 
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
 To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
-**Calls** are still open. The iPhone says `disableBluetooth` at the start of each session, but the car keeps its own Bluetooth connection, and in
-a call it treats the call as its own. Which function of the radio lets go of the phone is not known. `src/names.h` writes the names of its
-Bluetooth functions to the report of the wireless test, without calling any.
+**Calls** (since 0.21.0 as the radio's own CarPlay has them, not tried in the car yet). The iPhone is offered 8, 16 and 24 kHz only: with 32 kHz, which it chose before,
+the "Voice Output" refused the format, took 48 kHz instead and then stopped after a second. The radio is asked for its sound (kind `0x11`), the microphone's driver is told of the
+call with `waveInMessage` (`0x6b` 2, `0x75` 1 for a wide band, `0x64` to begin with the removal of the echo), and both run at the phone's rate; afterwards `0x65`, `0x75` 0, `0x6b` 0.
+The iPhone says `disableBluetooth` at the start of each session. The radio's own CarPlay then sends the HMI the event `requestBTDeactive`, and `requestBTActive` when the phone has
+gone; so do we ([release.h](../src/release.h)). A mark in a file has the next start give Bluetooth back after a bad end.
 
 ## 7. The car's own CarPlay
 

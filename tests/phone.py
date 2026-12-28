@@ -136,6 +136,7 @@ try:
     # A second visit: paired already, everything on one line.
     l = Line(port); info = l.ask('GET', '/info', {'qualifier': ['txtAirPlay']}); auth(l); z = verify(l, car); info2 = l.ask('GET', '/info'); assert info == info2
     d = {x['type']: x for x in info['displays']}
+    a = d[111]['viewAreas'][0]['safeArea']; assert (a['originXPixels'], a['originYPixels'], a['widthPixels'], a['heightPixels']) == (88, 42, 464, 370), a
     assert (d[110]['widthPixels'], d[110]['heightPixels'], d[111]['widthPixels'], d[111]['heightPixels']) == (748, 856, 640, 480) and d[111]['initialURL'].startswith('maps:')
     assert info['features'] == 0x6144540380 and info['modes']['appStates'][1]['speechMode'] == -1.0 and len(info['audioFormats']) == 8 and all(x['type'] < 102 and x['audioOutputFormats'] < 0x1000 for x in info['audioFormats']) and len(info['hidDevices'][0]['hidDescriptor']) == 109
     l.ask('SETUP', 'rtsp://x/1', b'nope', 400); l.ask('SETUP', '/1', b'bplist00'+b'\xff'*60, 400)

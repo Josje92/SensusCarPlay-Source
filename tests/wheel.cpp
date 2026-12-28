@@ -7,6 +7,7 @@ namespace shared { static struct { unsigned window; } room_, *area=&room_; stati
 static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
 static unsigned clock_=1000; static std::string said; static void (*tick)();
 DWORD GetTickCount() { return clock_; } void Sleep(DWORD ms) { clock_+=ms; if(tick) tick(); } static DWORD error_; DWORD GetLastError() { return error_; } void SetLastError(DWORD e) { error_=e; }
+static bool file_; static std::wstring fileName; HANDLE CreateFileW(const wchar_t *n,DWORD,DWORD,void*,DWORD how,DWORD,HANDLE) { fileName=n; if(how==CREATE_ALWAYS) file_=true; return file_ ? (HANDLE)9 : INVALID_HANDLE_VALUE; } BOOL DeleteFileW(const wchar_t*) { file_=false; return 1; }
 HANDLE LoadLibraryW(const wchar_t*) { return (HANDLE)1; } BOOL CloseHandle(HANDLE) { return 1; }
 void ihu_log(const wchar_t *f,...) { wchar_t b[300]; std::wstring s(f); for(size_t i;(i=s.find(L"%s"))!=s.npos;) s.replace(i,2,L"%ls"); va_list v; va_start(v,f); vswprintf(b,300,s.c_str(),v); va_end(v); for(wchar_t *p=b;*p;p++) said+=(char)*p; said+='\n'; }
 int wsprintfW(wchar_t *to,const wchar_t *f,...) { va_list v; va_start(v,f); const int n=vswprintf(to,48,f,v); va_end(v); return n; }
@@ -75,6 +76,10 @@ int main() {
       chosen=clock_|1; run(400,1); assert(!run(1500,0) && !opened); run(1500,0); assert(opened==1); assert(run(3000,1)==1 && !began); run(20000,0); assert(opened==1);
       // It does not come back: two times, no more. Chosen anew while it waits
       opened=0; chosen=clock_|1; run(40000,0); assert(opened==2 && !began); chosen=clock_|1; run(3000,0); assert(opened==3); clock_+=1; chosen=clock_|1; run(1000,0); assert(opened==3); run(1500,0); assert(opened==4); run(9000,1); }
+    // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
+    { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
+      gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked); assert(hear()=="tBT "); back(); assert(hear()=="");
+      assert(said.find("requestBTDeactive")<said.find("requestBTActive")); }
     // The lock is not to be had, or it is full: left alone
     free_=false; rings=0; tiles::step(true,true,true); assert(!rings && !events[2]); free_=true; events[2]=0x40000-8; tiles::play(tiles::Pauses); assert(!rings && events[2]==0x40000-8); events[2]=0;
     has=false; present::over=0; present::wanted=1; tick=0; assert(present::run(0)==1); puts(said.c_str()); puts("OK");

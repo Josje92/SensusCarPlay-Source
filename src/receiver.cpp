@@ -106,7 +106,7 @@ extern "C" int ihu_main(void) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.20.2");
+    ihu_log(L"[receiver] SensusCarPlay 0.21.0");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
     else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=shared::area->source=shared::area->routed=shared::area->asked=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
@@ -116,6 +116,7 @@ extern "C" int ihu_main(void) {
     else if(!pairing::begin() || !selfTest()) status.problem=2;
     else if(!session::openDoors()) status.problem=3;
     plane::begin(base);
+    release::begin(base);
     HANDLE thread[4]={};
     if(!status.problem) {
         const u8 *at=0;
@@ -144,6 +145,7 @@ extern "C" int ihu_main(void) {
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now; quiet::shown=status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
+            if(session::letGo) { session::letGo=0; release::asked=1; }
             shared::area->source=quiet::source;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
             status.step=status.now ? StepLive : status.joined ? StepJoined : status.phone ? StepPhone : StepWait;

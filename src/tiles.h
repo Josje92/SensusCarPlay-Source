@@ -71,11 +71,11 @@ static void play(unsigned now) {
     post(L"notifyMediaStatus",now);
     if(now==Plays || now==Pauses) post(L"notifyDimMediaInfoUpdate",0,Nothing);
 }
+static bool ready() { if(!looked) { looked=true; usable=library(); } return usable; }
 // here: a phone is with us. source: the car's source is CarPlay. music: the phone plays
 static void step(bool here,bool source,bool music) {
     if(!here && active!=0) return;                        // nothing was told, nothing is taken back
-    if(!looked) { looked=true; usable=library(); }
-    if(!usable) return;
+    if(!ready()) return;
     // DiPO.exe answers otherwise now (quiet.h): the HMI is to ask
     if(!here) for(int i=0;i<12 && quiet::named;i++) Sleep(50);
     if(turn!=quiet::turn) { turn=quiet::turn; post(L"notifyStatusAreaUpdate",0,Nothing); }

@@ -1,5 +1,6 @@
 #pragma once
 #include "tiles.h"
+#include "release.h"
 // The radio's own CarPlay tells the radio's HMI when it runs and when the phone has gone: only then is "Apple CarPlay"
 // to be found among the sources. We tell the same while a phone is with us, through the radio's own library, and take
 // it back at the end. The way was found by looking at how that program behaves; the code is our own.
@@ -30,6 +31,7 @@ static void tell(unsigned now) {
 static DWORD run(void*) {
     unsigned gone=0;
     bool ready=false;
+    release::back();                                      // only if it was not given back the last time
     while(!over) {
         Sleep(100);
         if(wanted) {
@@ -38,12 +40,14 @@ static DWORD run(void*) {
             if(!on) tell(1);
             if(reopen::step(shared::area->window)) tiles::media=tiles::Unknown;      // the HMI was busy with its tiles
             tiles::step(true,source!=0,music!=0);
+            release::step(true);
         } else if(on) {
             // A short break in the connection is not news.
             if(!gone) gone=GetTickCount()|1;
-            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); tell(0); gone=0; }
+            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; }
         }
     }
+    release::back();
     if(on) { tiles::step(false,false,false); tell(0); }
     return 0;
 }
