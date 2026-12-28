@@ -252,6 +252,7 @@ public:
 
 protected:
   void timerEvent(QTimerEvent *) override {
+    if(shared::area) shared::area->window=GetTickCount()|1;
     readStatus(); readBlue();
     if(libraries::state==libraries::Working) { libraries::look(); showLibraries(); }
     watch();

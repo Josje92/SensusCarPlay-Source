@@ -9,6 +9,7 @@
 // Afterwards a function without an answer leaves its question there with nothing "written"; an answer is always "written".
 // A question is there for less than a millisecond, and the next one may follow at once: so it is looked for often, before
 // anything else, and one look has to do. Still an end or a beginning may be missed: each alone is a press as well.
+#include "reopen.h"
 namespace wheel {
 enum : unsigned { Key=2, Icon=13, Chosen=17, Nothing=~0u };
 struct Call { unsigned function,kind,press; };
@@ -86,6 +87,7 @@ static void step() {
     if(c.function==Key) button(c.kind,c.press);
     else if(c.function==Chosen || c.function==Icon) {
         ihu_log(L"[wheel] CarPlay was chosen, way %u",c.function);
+        if(c.function==Chosen) reopen::chosen=GetTickCount()|1;
         if(c.function==Chosen) shared::press(1);          // play, and never a pause
     }
 }
