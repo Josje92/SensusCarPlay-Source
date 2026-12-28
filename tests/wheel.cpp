@@ -28,7 +28,7 @@ static void name(unsigned i,const char *n) { auto *w=(WORD*)(list_+1)+(0x88+128*
 static unsigned *q=queue_+1;
 // The HMI: reads what was put there, as it does, and empties it
 static std::string hear() { std::string o; unsigned *e=events+1; auto text=[&] { const unsigned n=e[4+e[2]/4]; e[2]+=4; std::string s; for(unsigned i=0;i<n;i++) s+=(char)((WORD*)&e[4+e[2]/4])[i]; e[2]+=(n*2+3)/4*4; return s; }; auto word=[&] { const unsigned v=e[4+e[2]/4]; e[2]+=4; return v; };
-    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { assert(text()=="DiPO"); const std::string s=text(); assert(!word()); const unsigned k=word(); assert(k==0 || k==1 || k==3); o+=(s=="notifyDimMediaInfoUpdate" ? "Dim" : s[0]=="U"[0] && s[6]=='F' ? "Fun" : s.substr(6,3))+(k==1 ? std::to_string(word()) : k==3 ? "="+text() : "")+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
+    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { const std::string who=text(),s=text(); assert(who==(s=="NotifyUpdateAppPaneAll" ? "FavouriteKey" : "DiPO"));  assert(!word()); const unsigned k=word(); assert(k==0 || k==1 || k==3); o+=(s=="notifyDimMediaInfoUpdate" ? "Dim" : s[0]=="U"[0] && s[6]=='F' ? "Fun" : s.substr(6,3))+(k==1 ? std::to_string(word()) : k==3 ? "="+text() : "")+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
 static void look(int n=3) { while(n--) wheel::step(); }
 // A question with its values, then what is left of it. answer: -1 none
 static void ask(unsigned f,std::vector<unsigned> v,int answer=-1,bool seen=true) {
@@ -71,6 +71,9 @@ int main() {
     tiles::step(true,true,true); { const std::string s=hear(); assert(s=="Sou1 Med1 Dim " && events[1]==0x40000); } tiles::step(true,true,true); assert(hear()=="");
     said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 Dim ");
     tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Dim Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
+    // DiPO.exe answers for a phone, and then no longer: each time the list of sources is made anew, once
+    tiles::step(true,false,false); hear(); quiet::turn=quiet::turn+1; tiles::step(true,false,false); assert(hear()=="Sta Upd "); tiles::step(true,false,false); assert(hear()=="");
+    quiet::turn=quiet::turn+1; tiles::step(false,false,false); assert(hear()=="Sta Upd Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
     // CarPlay chosen in the driver's list. The window stays: nothing is opened, the tiles are told once more
     { using namespace reopen; auto run=[&](unsigned ms,int sign) { int n=0; for(unsigned i=0;i<ms;i+=100) { clock_+=100; if(sign) shared::area->window=clock_; n+=step(shared::area->window,sign==1); } return n; };
       assert(!run(5000,0) && !opened); chosen=clock_|1; assert(run(10000,1)==1 && !opened && !began && !chosen);

@@ -78,7 +78,10 @@ static void step(bool here,bool source,bool music) {
     if(!ready()) return;
     // DiPO.exe answers otherwise now (quiet.h): the HMI is to ask
     if(!here) for(int i=0;i<12 && quiet::named;i++) Sleep(50);
-    if(turn!=quiet::turn) { turn=quiet::turn; post(L"notifyStatusAreaUpdate",0,Nothing); }
+    // The list of sources on the driver display is made once and kept. None of DiPO.exe's events has it made anew: only a few others do,
+    // as when a phone is plugged in, and by then DiPO.exe may not have been answering for a phone yet: CarPlay was missing for good (logi37).
+    // NotifyUpdateAppPaneAll is what the radio itself says when its apps have changed. It carries no value.
+    if(turn!=quiet::turn) { turn=quiet::turn; post(L"notifyStatusAreaUpdate",0,Nothing); post(L"NotifyUpdateAppPaneAll",0,Nothing,0,L"FavouriteKey"); }
     if(!here) { play(Gone); post(L"notifyActiveStatus",1); active=1; media=Unknown; return; }
     if(active!=0) { active=0; quietSince=0; post(L"UpdateFunctionAvailability",0,Text,L"IPodOut"); post(L"notifyStatusAreaUpdate",0,Nothing); post(L"notifyActiveStatus",0); }
     // Between two titles there is no sound for a moment: that is no pause.

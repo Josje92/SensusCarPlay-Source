@@ -90,6 +90,9 @@ radio's own CarPlay tells that there is a phone and that it plays (`src/tiles.h`
 Apple CarPlay, but CarPlay is still missing among the sources on the driver display. The three more events of 0.19.0 did not change that.
 The HMI adds it only while `DiPO.exe` answers that it has a phone to show. Since 0.20.0 one number in that program's memory says so for as long as
 the phone is with us ([quiet.h](../src/quiet.h)). No file is changed. In the car the list has it.
+The HMI makes that list once and keeps it. It makes it anew when a phone is plugged in or its apps have changed, but not for any event of `DiPO.exe`, so with 1.0.1 CarPlay was once missing for a
+whole session: the list had been made just before the number was set. Since 1.0.2 the app sends `NotifyUpdateAppPaneAll` (of `FavouriteKey`) after each change of the number, which the
+radio itself sends when its apps have changed. Not tried in the car yet.
 When it is chosen there, the radio puts its own CarPlay into the fourth tile and ends our window, and with it the sound; the phone and the map stay.
 Since 0.20.2 the receiver then asks the radio to open the window again ([reopen.h](../src/reopen.h)). In the car that worked (after 1.6 s),
 but the radio notes which app each tile belongs to, and an app opened this way is not noted: the tile stays the radio's own CarPlay, the next choice does not end our window, and after
