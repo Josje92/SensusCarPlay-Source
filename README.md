@@ -47,7 +47,7 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
-part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 and 0.14.0 were not tried yet.
+part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 to 0.14.1 were not confirmed yet.
 
 ## Use
 
@@ -113,6 +113,7 @@ does the right thing with those, not that a car behaves like them.
 | `src/bluetooth.cpp`, `bluetooth.h` | the way to CarPlay without a cable, a program of its own |
 | `src/hotspot.h`, `places.h` | the car's hotspot, and our addresses in it |
 | `src/call.h`, `dns.h` | looks for the phone in the hotspot and asks it to connect |
+| `src/full.h` | asks the car for the whole screen |
 | `src/shared.h` | the memory the two share |
 | `tests/` | the pretended phone and radio |
 | `host/`, `ihu/`, `tools/` | what is needed to build for the head unit |

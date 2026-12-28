@@ -20,6 +20,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "wipe.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
+#include "full.h"
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
@@ -113,7 +114,7 @@ enum { COLLAPSED = 2, TILE = 3, FULL = 4 };              /* Layout.state */
 
 class TileShell : public QObject {
 public:
-  explicit TileShell(QQuickView *v) : QObject(0), view(v), last(), shown(false), changing(false), described(0), frames(0), settle(0), blank(0) {}
+  explicit TileShell(QQuickView *v) : QObject(0), view(v), last(), shown(false), described(0), frames(0), settle(0), blank(0) {}
   const QMetaObject *metaObject() const override { return &tile_meta; }
   int qt_metacall(QMetaObject::Call c, int id, void **a) override
   {
@@ -140,11 +141,12 @@ public:
   }
 
   /* A change of place begins, or only a swipe: agree, and stay visible until it is known how it ends. */
-  void onWill() { changing = true; described = 0; settle = SETTLE; ivi.will_done(sysui, 1 /* no capture */); }
+  void onWill() { whole.begins(GetTickCount()); described = 0; settle = SETTLE; ivi.will_done(sysui, 1 /* no capture */); }
   /* It is done. Answer at once: waiting for a new frame leaves the unit's spinner up. */
-  void onDid() { changing = false; look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
+  void onDid() { whole.ends(); look(); ivi.did_done(sysui, 0 /* drawn */); settle = SETTLE; }
   void onFrame() { if (!frames++) ihu_log(L"[host] first frame"); }
-  void onFull() { ihu_log(L"[host] asking for full screen"); if (sysui) ivi.full_screen(sysui); }
+  void askFull() { ihu_log(L"[host] asking for full screen, %u", whole.asked); if (sysui) ivi.full_screen(sysui); }
+  void onFull() { whole.touched(GetTickCount()); if (whole.ask(GetTickCount())) askFull(); }
 
   check::Status seen={};
   DWORD readAt=0,changedAt=0;
@@ -166,7 +168,7 @@ public:
     if(s.magic==check::Magic && (s.run!=seen.run || s.ms!=seen.ms || s.step!=seen.step)) {
       const bool first=!seen.magic;
       seen=s; changedAt=now; publish();
-      if(s.step==check::StepDone) state(2); else if(running!=1 && !first) state(1);
+      if(s.step==check::StepDone) { state(2); if(!first) readNames(); } else if(running!=1 && !first) state(1);
     }
     if(running==1 && now-changedAt>15000) state(3);
   }
@@ -234,12 +236,15 @@ public:
     else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
     set("blue",blue);
   }
-  void begin() {
-    set("nativeHost",1);
-    if(shared::open()) { startDecoder(); voice::begin(); }
+  // Once, for the report. Not while the app opens: it keeps the radio busy.
+  void readNames() {
     wchar_t path[320];
     wsprintfW(path,L"%sdata\\names.txt",g_base);
     if(GetFileAttributesW(path)==0xFFFFFFFFu) { wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir); static wchar_t what[]=L"names"; ihu_spawn(path,what); }
+  }
+  void begin() {
+    set("nativeHost",1);
+    if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(!sysui) return;
     look();
@@ -251,9 +256,10 @@ protected:
   void timerEvent(QTimerEvent *) override {
     readStatus(); readBlue();
     watch();
-    // This app is for the whole screen: whenever it is opened, it asks for it, twice at most.
+    // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
     // Not after Home, or nobody could leave it.
-    if (wantFull && !changing && last.state == TILE && (int)(GetTickCount() - fullAt) >= 0) { --wantFull; fullAt = GetTickCount() + 2500; onFull(); }
+    if (whole.stuck(GetTickCount())) { ihu_log(L"[host] the car does not say how the move ended"); look(); }
+    if (last.state == TILE && whole.ask(GetTickCount())) askFull();
     if (settle > 0) {                                    /* the unit may settle the place a little after its signal */
       settle--;
       if (settle % 12 == 0 && sysui) look();
@@ -282,7 +288,7 @@ private:
     Layout l = (ui->*ivi_layout)();
     int now = l.state == COLLAPSED ? 1 : 2;
     if (described != now) { described = now; describe(now == 1); }
-    if (changing && l.state != TILE && l.state != FULL) return;
+    if (whole.moving && l.state != TILE && l.state != FULL) return;
     put(l);
   }
 
@@ -291,7 +297,7 @@ private:
     bool visible = (l.state == TILE || l.state == FULL) && l.w > 0 && l.h > 0;
     if (memcmp(&l, &last, sizeof l)) {
       last = l;
-      if (l.state == FULL) wantFull = 0;
+      if (l.state == FULL) { if (whole.asked) ihu_log(L"[host] full screen after %u requests", whole.asked); whole.asked = 0; whole.there(); }
       ihu_log(L"[host] place %d,%d %d x %d, free from %d,%d, state %u", l.x, l.y, l.w, l.h, l.free_x, l.free_y, l.state);
       if (visible) {
         place = l;
@@ -312,8 +318,7 @@ private:
     }
     if (visible == shown) return;
     shown = visible;
-    wantFull = shown && l.state == TILE ? 2 : 0;
-    fullAt = GetTickCount() + 500;
+    if (shown && l.state == TILE) whole.opened(GetTickCount()); else whole.there();
     set("activePane", shown);
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
     if (!shown) { view->as<QWindow>()->hide(); return; }
@@ -323,12 +328,11 @@ private:
 
   QQuickView *view;
   Layout last, place;
-  bool shown, changing;
+  bool shown;
   int described;                                         /* the tile's text: 0 to be given, 1 given, 2 cleared */
   unsigned frames;
   int settle, blank;
-  int wantFull = 0;
-  DWORD fullAt = 0;
+  FullScreen whole;
 };
 
 static void tile_metacall(QObject *o, QMetaObject::Call c, int id, void **a)
