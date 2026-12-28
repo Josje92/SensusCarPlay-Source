@@ -137,7 +137,7 @@ public:
     if(k->isAutoRepeat()) return true;
     const bool now=type==QEvent::KeyPress || pressed!=key;
     pressed=type==QEvent::KeyPress ? key : 0;
-    if(now && shared::area && shared::area->status.now) { shared::press((unsigned)key); voice::again=1; }
+    if(now && shared::area && shared::area->status.now) shared::press((unsigned)key);
     return true;
   }
 

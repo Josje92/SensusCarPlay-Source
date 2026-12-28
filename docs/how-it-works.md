@@ -80,11 +80,15 @@ the car refuses us its media sound, so since 0.15.1 music goes the same way as s
 
 Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
 CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
-the phone has gone. This has not been tried in the car yet. If the radio refuses twice, the way described above stays.
+the phone has gone. In the car this works, within 0.2 seconds. If the radio refuses twice, the way described above stays.
+
+While CarPlay is the source, the radio hands the buttons for next, previous and play only to its own CarPlay; to the app comes no key at all (seen in the
+car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
+the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. Both are not tried in the car yet.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
-To such an app the car's Qt also hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
+To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
 **Calls** are still open. The iPhone says `disableBluetooth` at the start of each session, but the car keeps its own Bluetooth connection, and in
 a call it treats the call as its own. Which function of the radio lets go of the phone is not known. `src/names.h` writes the names of its

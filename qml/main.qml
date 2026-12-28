@@ -116,7 +116,7 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.16.0"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.17.0"
         }
         Text {
             id: help

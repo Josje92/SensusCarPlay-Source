@@ -285,7 +285,7 @@ static DWORD run(void*) {
     core=LoadLibraryW(L"coredll.dll");
     const bool can=(take(wOpen,core,L"waveOutOpen")&take(wClose,core,L"waveOutClose")&take(wPrepare,core,L"waveOutPrepareHeader")&take(wUnprepare,core,L"waveOutUnprepareHeader")&take(wWrite,core,L"waveOutWrite")&take(wReset,core,L"waveOutReset")) && findOwner();
     if(!can) { ihu_log(L"[sound] no way to the car's sound"); area->soundError=1; return 0; }
-    unsigned failed=0,asks=0,askedAt=0;
+    unsigned failed=0,asks=0,askedAt=0,pressed=area->keys;
     __atomic_store_n(&area->soundReady,1u,__ATOMIC_RELEASE);
     for(;;) {
         Sleep(20);
@@ -296,6 +296,7 @@ static DWORD run(void*) {
         if(lendable() && playLent()) continue;
         check();
         if(back) { back=0; if(ours) { __atomic_store_n(&area->returned,area->returned+1,__ATOMIC_RELEASE); ihu_log(L"[sound] the car's sound is back"); } }
+        if(pressed!=area->keys) { pressed=area->keys; again=1; }     // of the app or of the receiver (wheel.h)
         if(again) { again=0; asks=0; if(!wanted && area->sound[0].on) wanted=true; }
         if(failed>5) { drop(0); drop(1); area->soundError=2; Sleep(500); continue; }
         // Every second until each way was tried, then every 2 and every 5, for a minute: the phone plays, and nobody hears it.

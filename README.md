@@ -45,7 +45,7 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
 | Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). 0.14.0 looks for the phone in the hotspot and asks it to connect, not tried yet |
 | Sound after the phone is connected again | works in the car with 0.12.0, then a media app; 0.13.0 is in the lowest place again, not tried yet |
-| Play, next and previous buttons of the car | work in the car with 0.12.0; 0.13.0 not tried yet |
+| Play, next and previous buttons of the car | did not work with 0.16.0, when CarPlay had become the source; another way since 0.17.0, not tried in the car yet |
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
