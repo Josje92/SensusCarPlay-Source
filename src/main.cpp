@@ -168,7 +168,7 @@ public:
     if(s.magic==check::Magic && (s.run!=seen.run || s.ms!=seen.ms || s.step!=seen.step)) {
       const bool first=!seen.magic;
       seen=s; changedAt=now; publish();
-      if(s.step==check::StepDone) { state(2); if(!first) readNames(); } else if(running!=1 && !first) state(1);
+      if(s.step==check::StepDone) state(2); else if(running!=1 && !first) state(1);
     }
     if(running==1 && now-changedAt>15000) state(3);
   }
@@ -235,12 +235,6 @@ public:
     if(ihu_spawn(path,0)) { blue=1; blueAt=GetTickCount(); }
     else { ihu_log(L"[host] the wireless test did not start, error %u",GetLastError()); blue=3; shared::area->stop=1; }
     set("blue",blue);
-  }
-  // Once, for the report. Not while the app opens: it keeps the radio busy.
-  void readNames() {
-    wchar_t path[320];
-    wsprintfW(path,L"%sdata\\names.txt",g_base);
-    if(GetFileAttributesW(path)==0xFFFFFFFFu) { wsprintfW(path,L"%sSensusCarPlayBluetooth.exe",g_dir); static wchar_t what[]=L"names"; ihu_spawn(path,what); }
   }
   void begin() {
     set("nativeHost",1);

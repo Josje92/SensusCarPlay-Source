@@ -13,13 +13,6 @@ extern "C" int ihu_main(void) {
     int n=(int)GetModuleFileNameW(0,base,260);
     for(int level=0;level<2;level++) { if(level) n--; while(n>0 && base[n-1]!=L'\\') n--; }
     base[n]=0;
-    if(ihu_cmdline && *ihu_cmdline=='n') {                // only the names, once: see names.h
-        check::path(file,base,L"names.txt");
-        ihu_log_to_file(file);
-        begun=GetTickCount();
-        names::run();
-        return 0;
-    }
     SetLastError(0);
     CreateMutexW(0,FALSE,L"SensusCarPlayBluetoothRun");
     if(GetLastError()==183) return 1;
@@ -27,7 +20,7 @@ extern "C" int ihu_main(void) {
     DeleteFileW(file);
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[bluetooth] SensusCarPlay 0.14.1");
+    ihu_log(L"[bluetooth] SensusCarPlay 0.14.2");
     if(!shared::open()) return 2;
     auto &b=shared::area->blue; auto &air=shared::area->air; auto &status=shared::area->status;
     b.beat=1;
@@ -59,5 +52,6 @@ extern "C" int ihu_main(void) {
     shared::area->stop=1;                                 // the receiver has nobody to wait for now
     b.step=blue::best; b.error=blue::code;
     __atomic_store_n(&b.done,1u,__ATOMIC_RELEASE);
+    names::run();                                         // last, for the report: see names.h
     return 0;
 }

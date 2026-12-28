@@ -47,7 +47,7 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
-part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 to 0.14.1 were not confirmed yet.
+part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. 0.13.0 to 0.14.2 were not confirmed yet.
 
 ## Use
 

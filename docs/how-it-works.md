@@ -79,7 +79,7 @@ To such an app the car's Qt also hands three buttons as keys (play, next, previo
 
 **Calls** are still open. The iPhone says `disableBluetooth` at the start of each session, but the car keeps its own Bluetooth connection, and in
 a call it treats the call as its own. Which function of the radio lets go of the phone is not known. `src/names.h` writes the names of its
-Bluetooth functions to `names.txt`, once, without calling any.
+Bluetooth functions to the report of the wireless test, without calling any.
 
 ## 7. The car's own CarPlay
 
