@@ -4,9 +4,10 @@
 // there by us, in the same way and under the same lock. The way was found by looking at how these programs behave;
 // the code is our own.
 //   the memory, behind its size: +0 room, +4 written, +8 read, +c 1 there is something, +10 the events one after the other:
-//   the service and the event, each as its length and 16-bit letters filled up to 4 bytes; 0; 1 a number follows; the number
+//   the service and the event, each as its length and 16-bit letters filled up to 4 bytes; 0; what follows: 0 nothing, 1 a number, 3 a text
 //   notifyActiveStatus: 0 there is a phone, 1 it has gone.   notifyMediaStatus: 0 another source, 1 plays, 2 pauses, 4 nothing there
-//   UpdateSoundStatus: 0 none, 1 plays, 2 pauses
+//   UpdateSoundStatus: 0 none, 1 plays, 2 pauses.   UpdateFunctionAvailability, notifyStatusAreaUpdate, notifyDimMediaInfoUpdate:
+//   the HMI is to ask DiPO.exe anew whether there is CarPlay, for its title, and for what the driver display shows of the music
 namespace tiles {
 enum : unsigned { Room=0x40000, Gone=4, Other=0, Plays=1, Pauses=2, Unknown=~0u };
 static void *(*mutexMake)(void*),*(*signalMake)(void*); static int (*mutexOpen)(void*,const wchar_t*),(*lock)(const void*,unsigned),(*signalOpen)(void*,const wchar_t*,int);
@@ -41,10 +42,12 @@ static unsigned put(unsigned *to,const wchar_t *s) {
     for(unsigned i=0;i<words;i++) to[1+i]=(unsigned)(WORD)s[i*2]|(i*2+1<n ? (unsigned)(WORD)s[i*2+1]<<16 : 0);
     return 1+words;
 }
-static bool post(const wchar_t *event,unsigned value) {
-    unsigned m[40];
+enum : unsigned { Nothing=0, Number=1, Text=3 };          // what follows an event
+static bool post(const wchar_t *event,unsigned value,unsigned kind=Number,const wchar_t *text=0) {
+    unsigned m[48];
     unsigned n=put(m,L"DiPO");
-    n+=put(m+n,event); m[n++]=0; m[n++]=1; m[n++]=value;
+    n+=put(m+n,event); m[n++]=0; m[n++]=kind;
+    if(kind==Number) m[n++]=value; else if(kind==Text) n+=put(m+n,text);
     bool good=false;
     // Whether it was got or not, it is let go of: that harms nobody, and a lock left by a dead program would be ours.
     if(lock(mutex,500)) {
@@ -66,6 +69,7 @@ static void play(unsigned now) {
     media=now;
     post(L"UpdateSoundStatus",now==Plays || now==Pauses ? now : 0);
     post(L"notifyMediaStatus",now);
+    if(now==Plays || now==Pauses) post(L"notifyDimMediaInfoUpdate",0,Nothing);
 }
 // here: a phone is with us. source: the car's source is CarPlay. music: the phone plays
 static void step(bool here,bool source,bool music) {
@@ -73,7 +77,7 @@ static void step(bool here,bool source,bool music) {
     if(!looked) { looked=true; usable=library(); }
     if(!usable) return;
     if(!here) { play(Gone); post(L"notifyActiveStatus",1); active=1; media=Unknown; return; }
-    if(active!=0) { active=0; quietSince=0; post(L"notifyActiveStatus",0); }
+    if(active!=0) { active=0; quietSince=0; post(L"UpdateFunctionAvailability",0,Text,L"IPodOut"); post(L"notifyStatusAreaUpdate",0,Nothing); post(L"notifyActiveStatus",0); }
     // Between two titles there is no sound for a moment: that is no pause.
     const unsigned t=GetTickCount();
     if(music) quietSince=0; else if(!quietSince) quietSince=t|1;

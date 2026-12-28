@@ -50,9 +50,9 @@ Item {
     property int libraryCount: 0
     property int libraryKept: 0
     property int libraryCopying: 0
-    property string libraryGuide: libraries===1 ? (libraryCopying ? "Copying to the USB stick" : "Reading the DiPO libraries")+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the stick in and this screen open." :
-        libraries===2 ? "Saved "+libraryKept+" of "+libraryCount+" DiPO libraries. You can remove the USB stick." :
-        libraries===3 ? "No USB stick found. Plug one in and tap again." : "The DiPO libraries could not be copied. The report on the USB stick says why."
+    property string libraryGuide: libraries===1 ? (libraryCopying ? "Copying to the USB stick" : "Reading the screen programs")+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the stick in and this screen open." :
+        libraries===2 ? "Saved "+libraryKept+" of "+libraryCount+" files. You can remove the USB stick." :
+        libraries===3 ? "No USB stick found. Plug one in and tap again." : "The screen programs could not be copied. The report on the USB stick says why."
     // CarPlay without a cable: 1 it works, 2 it is over, 3 it broke off. How far it came over Bluetooth;
     // the car's hotspot: 1 ready, 2 not told, 3 it does not go on; knocks: 1 our answer is lost, 2 the phone got through;
     // far: 1 a guest of the hotspot answers the radio, 2 the iPhone was found there, 4 it agreed to connect
@@ -116,7 +116,7 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.18.0"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.19.0"
         }
         Text {
             id: help
@@ -154,7 +154,7 @@ Item {
             color: copying.enabled ? "#c9b8ff" : "#2b4352"
             Text {
                 anchors.centerIn: parent; font.pixelSize: 21; color: copying.enabled ? "#07131d" : "#9db6c4"
-                text: libraries===1 ? "Copying…" : "Get DiPO libraries (USB stick)"
+                text: libraries===1 ? "Copying…" : "Get screen programs (USB stick)"
             }
             MouseArea { id: copying; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
         }

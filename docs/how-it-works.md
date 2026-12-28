@@ -86,7 +86,8 @@ While CarPlay is the source, the radio hands the buttons for next, previous and 
 car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
 the HMI when it runs; since 0.17.0 the app does so too (`src/present.h`), as "Apple CarPlay" was missing among the sources. In the car the buttons
 work, but this alone changed neither the tiles nor the sources. Since 0.18.0 the app also puts the events into the HMI's queue with which the
-radio's own CarPlay tells that there is a phone and that it plays (`src/tiles.h`). This is not tried in the car yet.
+radio's own CarPlay tells that there is a phone and that it plays (`src/tiles.h`). In the car the media tile then says that the music comes from
+Apple CarPlay, but CarPlay is still missing among the sources on the driver display. Since 0.19.0 three more events follow, not tried in the car yet.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
@@ -131,5 +132,5 @@ does not get back.
 ## What the program writes
 
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
-data** deletes them. **Get DiPO libraries** copies the libraries that the radio's own CarPlay has loaded to your USB stick. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
+data** deletes them. **Get screen programs** copies the two programs that draw the tiles and the list of sources to your USB stick, for looking at them at home. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
 navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**

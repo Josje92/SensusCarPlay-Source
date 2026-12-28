@@ -1,35 +1,50 @@
 #pragma once
-// The button "Get DiPO libraries": what the radio's own CarPlay is made of, for the driver's stick. It is read out of
-// DiPO.exe as it stands in memory, the way quiet.h reads it: no library is loaded for that and no other program is
-// looked into. First into the app's own folder, then to the stick, slowly and behind everything else, because an
-// earlier way (0.15.2) made the radio stand still. Each step is named in the report before it is taken.
+// The button "Get screen programs": the two programs of the radio that draw the tiles and the list of sources, HMIManager.exe
+// and DIMManager.exe, with what they have loaded, for the driver's stick. They are read as they stand in memory, the way
+// quiet.h reads DiPO.exe: no library is loaded for that and nothing is written into them. First into the app's own folder,
+// then to the stick, slowly and behind everything else, because an earlier way (0.15.2) made the radio stand still. Each
+// step is named in the report before it is taken. The libraries of DiPO.exe itself were fetched in this way with 0.15.3.
 #include "programs.h"
 namespace libraries {
 enum { None, Working, Done, NoStick, Failed };
-enum { Most=24u<<20, Room=80u<<20, Patience=300000 };     // bytes of one, bytes of all, ms for all
-struct Part { wchar_t name[64]; DWORD base,bytes; bool here; };
+enum { Most=48u<<20, Room=120u<<20, Patience=600000 };     // bytes of one, bytes of all, ms for all
+struct Part { wchar_t name[64]; DWORD base,bytes; HANDLE program; bool here; };
 static unsigned state,finished;
 static unsigned count,done,kept,copying;                  // for the window
 static Part part[128];
 static const wchar_t *base_;
 static unsigned char piece[65536];
-static HANDLE program;
+static HANDLE program[2];
+static const wchar_t *const target[2]={L"DIMManager.exe",L"HMIManager.exe"};
 static BOOL (*readOf)(HANDLE,const void*,void*,DWORD,DWORD*);
 static DWORD begun;
 static bool late() { return GetTickCount()-begun>Patience; }
-// Windows' own, of no use to us
+// Windows' own, and what DiPO.exe has loaded too and is known already
 static bool plain(const wchar_t *name) {
     static const wchar_t *const all[]={L"coredll.dll",L"ole32.dll",L"oleaut32.dll",L"urlmon.dll",L"wininet.dll",L"shlwapi.dll",L"crypt32.dll",L"ws2.dll",L"wspm.dll",L"ssllsp.dll",L"rsaenh.dll",L"bcrypt.dll",
-        L"msvcr90.dll",L"rpcrt4legacy.dll",L"lpcrt.dll",L"msasn1.dll",L"normalize.dll",L"locale.dll",L"sorting.dll",L"fpcrt.dll",L"iphlpapi.dll",L"toolhelp.dll",L"commctrl.dll",L"secur32.dll",L"mmtimer.dll"};
+        L"msvcr90.dll",L"rpcrt4legacy.dll",L"lpcrt.dll",L"msasn1.dll",L"normalize.dll",L"locale.dll",L"sorting.dll",L"fpcrt.dll",L"iphlpapi.dll",L"toolhelp.dll",L"commctrl.dll",L"secur32.dll",L"mmtimer.dll",
+        L"appsettinglib.dll",L"client_um.dll",L"cxport.dll",L"dnssd.dll",L"eblib.dll",L"fontengine.dll",L"fontlib.dll",L"graphicslib.dll",L"ipilib.dll",L"libegl.dll",L"libglesv2.dll",L"libimgegl.dll",L"ndevicelib.dll",
+        L"neventbaselib.dll",L"nsi.dll",L"nstandardlib.dll",L"nstoragelib.dll",L"nsysteminfolib.dll",L"rncommlib.dll",L"rnloggeneratorlib.dll",L"rpcrt4.dll",L"uicommonlib.dll",L"usc.dll",L"waveapic.dll",L"winnsi.dll"};
     for(const wchar_t *n:all) if(programs::same(name,n)) return true;
     return false;
 }
-// Those that matter most come first, should the rest not follow
-static unsigned rank(const wchar_t *name) {
-    static const wchar_t *const first[]={L"RNCommLib.dll",L"UICommonLib.dll",L"IPILib.dll",L"EBLib.dll",L"NEventBaseLib.dll",L"NStandardLib.dll",L"DipoClient.dll",L"DiPOAdapter.dll"};
-    unsigned i=0;
-    for(const wchar_t *n:first) { if(programs::same(name,n)) return i; ++i; }
-    return i;
+static void add(const wchar_t *name,DWORD base,DWORD bytes,HANDLE from) {
+    if(count>=128 || !base || !bytes || bytes>Most) return;
+    for(unsigned i=0;i<count;i++) if(programs::same(part[i].name,name)) return;
+    Part &n=part[count++]; unsigned k=0;
+    for(;k<63 && name[k];k++) n.name[k]=name[k];
+    n.name[k]=0; n.base=base; n.bytes=bytes; n.program=from; n.here=false;
+}
+static bool page(HANDLE from,DWORD at) { DWORD got=0; return readOf(from,(const void*)(size_t)at,piece,4096,&got) && got==4096; }
+// How long a program is: its header says so. Where that is not kept, up to a megabyte in which nothing can be read.
+static DWORD extent(HANDLE from,DWORD base) {
+    if(page(from,base) && piece[0]=='M' && piece[1]=='Z') {
+        const DWORD at=programs::word(piece+60);
+        if(at<4000) { const DWORD n=programs::word(piece+at+0x50); if(n>=4096 && n<=Most) return (n+4095)&~4095u; }
+    }
+    DWORD end=0;
+    for(DWORD i=0;i<Most && i-end<(1u<<20) && !late();i+=4096) { if(page(from,base+i)) end=i+4096; if(!(i>>12&63)) Sleep(5); }
+    return end;
 }
 static bool list() {
     static programs::Process p; static programs::Module m;
@@ -38,31 +53,35 @@ static bool list() {
     const struct { void *to; HANDLE from; const wchar_t *name; } all[]={{&readOf,core,L"ReadProcessMemory"},{&openOf,core,L"OpenProcess"},{&snapshot,lib,L"CreateToolhelp32Snapshot"},{&shut,lib,L"CloseToolhelp32Snapshot"},
         {&first,lib,L"Process32First"},{&next,lib,L"Process32Next"},{&firstPart,lib,L"Module32First"},{&nextPart,lib,L"Module32Next"}};
     for(auto &a:all) { void *f=a.from ? (void*)GetProcAddressW(a.from,a.name) : 0; if(!f) { ihu_log(L"[libraries] missing %s",a.name); return false; } memcpy(a.to,&f,sizeof f); }
-    DWORD id=0;
+    DWORD id[2]={},base[2]={};
     HANDLE h=snapshot(0x40000002,0);
     if(!h || h==INVALID_HANDLE_VALUE) { ihu_log(L"[libraries] the programs are not told, error %u",GetLastError()); return false; }
     p.size=sizeof p;
-    if(first(h,&p)) do { ihu_log(L"[libraries] program %s",p.exe); if(programs::same(p.exe,L"DiPO.exe")) id=p.id; p.size=sizeof p; } while(next(h,&p));
+    if(first(h,&p)) do { for(int k=0;k<2;k++) if(programs::same(p.exe,target[k])) { id[k]=p.id; base[k]=p.base; } p.size=sizeof p; } while(next(h,&p));
     shut(h);
-    if(!id) { ihu_log(L"[libraries] DiPO.exe does not run"); return false; }
-    ihu_log(L"[libraries] asking for its parts");
-    h=snapshot(0x40000008,id);
-    if(!h || h==INVALID_HANDLE_VALUE) { ihu_log(L"[libraries] its parts are not told, error %u",GetLastError()); return false; }
-    m.size=sizeof m;
-    if(firstPart(h,&m)) do {
-        ihu_log(L"[libraries] part %s, %x, %u bytes",m.name,m.base,m.bytes);
-        if(count<128 && m.base && m.bytes && m.bytes<=Most && !plain(m.name) && !programs::same(m.name,L"DiPO.exe")) {
-            unsigned at=count++;
-            for(;at && rank(part[at-1].name)>rank(m.name);at--) part[at]=part[at-1];
-            Part &n=part[at]; unsigned k=0;
-            for(;k<63 && m.name[k];k++) n.name[k]=m.name[k];
-            n.name[k]=0; n.base=m.base; n.bytes=m.bytes; n.here=false;
-        }
+    for(int k=0;k<2;k++) {
+        if(!id[k]) { ihu_log(L"[libraries] %s does not run",target[k]); continue; }
+        if(!(program[k]=openOf(0,0,id[k])) && !(program[k]=openOf(0x1f0fff,0,id[k]))) { ihu_log(L"[libraries] %s cannot be opened, error %u",target[k],GetLastError()); continue; }
+        if(!base[k]) base[k]=0x10000;
+        ihu_log(L"[libraries] how long is %s, at %x?",target[k],base[k]);
+        const DWORD n=extent(program[k],base[k]);
+        ihu_log(L"[libraries] %u bytes; asking for its parts",n);
+        add(target[k],base[k],n,program[k]);
+    }
+    // The programs themselves come before what they have loaded
+    for(int k=0;k<2;k++) {
+        if(!program[k]) continue;
+        h=snapshot(0x40000008,id[k]);
+        if(!h || h==INVALID_HANDLE_VALUE) { ihu_log(L"[libraries] the parts of %s are not told, error %u",target[k],GetLastError()); continue; }
         m.size=sizeof m;
-    } while(nextPart(h,&m));
-    shut(h);
-    if(!(program=openOf(0,0,id)) && !(program=openOf(0x1f0fff,0,id))) { ihu_log(L"[libraries] DiPO.exe cannot be opened, error %u",GetLastError()); return false; }
-    return true;
+        if(firstPart(h,&m)) do {
+            ihu_log(L"[libraries] part %s, %x, %u bytes",m.name,m.base,m.bytes);
+            if(!plain(m.name)) add(m.name,m.base,m.bytes,program[k]);
+            m.size=sizeof m;
+        } while(nextPart(h,&m));
+        shut(h);
+    }
+    return count!=0;
 }
 // As it stands in memory: what cannot be read, often its first page, becomes zeros. 1 written, 0 nothing to read, -1 no room
 static int read(const Part &n,const wchar_t *to) {
@@ -73,7 +92,7 @@ static int read(const Part &n,const wchar_t *to) {
         const unsigned now=n.bytes-i<sizeof piece ? n.bytes-i : (unsigned)sizeof piece;
         for(unsigned k=0;k<now;k+=4096) {
             const unsigned size=now-k<4096 ? now-k : 4096; DWORD got=0;
-            if(readOf(program,(const void*)(size_t)(n.base+i+k),piece+k,size,&got) && got==size) ++good;
+            if(readOf(n.program,(const void*)(size_t)(n.base+i+k),piece+k,size,&got) && got==size) ++good;
             else { if(!bad++) code=GetLastError(); memset(piece+k,0,size); }
         }
         room=WriteFile(out,piece,now,&put,0) && put==now;
@@ -112,7 +131,7 @@ static void run() {
         n.here=r>0;
         if(r<0) break;
     }
-    CloseHandle(program); program=0;
+    for(HANDLE &h:program) { if(h) CloseHandle(h); h=0; }
     ihu_log(L"[libraries] now to the stick");
     done=0; copying=1;
     for(unsigned i=0;i<count;i++) {

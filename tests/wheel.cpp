@@ -25,7 +25,7 @@ static void name(unsigned i,const char *n) { auto *w=(WORD*)(list_+1)+(0x88+128*
 static unsigned *q=queue_+1;
 // The HMI: reads what was put there, as it does, and empties it
 static std::string hear() { std::string o; unsigned *e=events+1; auto text=[&] { const unsigned n=e[4+e[2]/4]; e[2]+=4; std::string s; for(unsigned i=0;i<n;i++) s+=(char)((WORD*)&e[4+e[2]/4])[i]; e[2]+=(n*2+3)/4*4; return s; }; auto word=[&] { const unsigned v=e[4+e[2]/4]; e[2]+=4; return v; };
-    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { assert(text()=="DiPO"); const std::string s=text(); assert(!word()); assert(word()==1); o+=s.substr(6,3)+std::to_string(word())+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
+    assert(!locks && e[0]==0x40000); while(e[2]<e[1]) { assert(text()=="DiPO"); const std::string s=text(); assert(!word()); const unsigned k=word(); assert(k==0 || k==1 || k==3); o+=(s=="notifyDimMediaInfoUpdate" ? "Dim" : s[0]=="U"[0] && s[6]=='F' ? "Fun" : s.substr(6,3))+(k==1 ? std::to_string(word()) : k==3 ? "="+text() : "")+" "; } assert(e[2]==e[1]); e[1]=e[2]=e[3]=0; return o; }
 static void look(int n=3) { while(n--) wheel::step(); }
 // A question with its values, then what is left of it. answer: -1 none
 static void ask(unsigned f,std::vector<unsigned> v,int answer=-1,bool seen=true) {
@@ -57,10 +57,10 @@ int main() {
     // The tiles. Without the events, or with others than we know, nothing is written
     assert(tiles::looked && !tiles::usable); tiles::looked=false; tiles::active=tiles::Unknown; events_=true; events[1]=0x1000; tiles::step(true,true,true); assert(!tiles::usable && !events[2]);
     events[1]=0x40000; tiles::looked=false; tiles::active=tiles::Unknown; tiles::step(false,true,true); assert(!tiles::looked);
-    tiles::step(true,false,false); assert(tiles::usable && events[4]==1 && rings==1 && hear()=="Act0 " || (puts(said.c_str()),0));
-    tiles::step(true,true,true); { const std::string s=hear(); assert(s=="Sou1 Med1 " && events[1]==0x40000); } tiles::step(true,true,true); assert(hear()=="");
-    said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 ");
-    tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
+    tiles::step(true,false,false); assert(tiles::usable && events[4]==1 && rings==3 && hear()=="Fun=IPodOut Sta Act0 " || (puts(said.c_str()),0));
+    tiles::step(true,true,true); { const std::string s=hear(); assert(s=="Sou1 Med1 Dim " && events[1]==0x40000); } tiles::step(true,true,true); assert(hear()=="");
+    said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 Dim ");
+    tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Dim Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
     // The lock is not to be had, or it is full: left alone
     free_=false; rings=0; tiles::step(true,true,true); assert(!rings && !events[2]); free_=true; events[2]=0x40000-8; tiles::play(tiles::Pauses); assert(!rings && events[2]==0x40000-8); events[2]=0;
     has=false; present::over=0; present::wanted=1; tick=0; assert(present::run(0)==1); puts(said.c_str()); puts("OK");
