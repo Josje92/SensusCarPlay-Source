@@ -47,7 +47,7 @@ static DWORD run(void*) {
         } else if(on) {
             // A short break in the connection is not news.
             if(!gone) gone=GetTickCount()|1;
-            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; }
+            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; reopen::arrived=0; }
         }
     }
     release::back();

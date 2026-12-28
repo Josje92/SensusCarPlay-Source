@@ -91,8 +91,10 @@ int main() {
       // Chosen, and our window is hidden but goes on: asked to come forward once, and never ended: it plays the sound (logi38)
       static int told_,hid_; opens=[] { ++told_; }; hides=[] { ++hid_; }; opened=closed=0; full=0; run(2000,1); chosen=clock_|1; run(2600,2); assert(full==1 && !closed && told_==1 && hid_==1); run(9000,1); assert(!began && !chosen && !closed && !opened);
       chosen=clock_|1; run(60000,2); assert(full==2 && !closed && !opened && !began && !chosen && !door);
+      // "Start with the car", and the phone comes: without a window ours is opened, one that is there is left alone. It does not come: that is told
+      opens=hides=0; missing=0; run(9000,1); arrived=1; run(5000,1); assert(!arrived && !opened && full==2); run(3000,0); arrived=1; run(500,0); assert(opened==1); run(3000,1); assert(!began && !chosen && !missing); run(3000,0); arrived=1; opened=0; run(30000,0); assert(opened==2 && missing && !began); missing=0; opened=0; run(3000,1);
       // It was seen for long enough: the driver may leave it
-      chosen=clock_|1; run(4000,1); run(9000,2); assert(full==2 && !closed && !opened); opens=0; }
+      full=2; chosen=clock_|1; run(4000,1); run(9000,2); assert(full==2 && !closed && !opened); opens=0; }
 
     // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
     { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone && shared::area->letting); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }

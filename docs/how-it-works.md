@@ -124,11 +124,23 @@ code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a ove
 
 ## 8. Start with the car
 
-[boot.h](../src/boot.h)
+[boot.h](../src/boot.h), [service.h](../src/service.h), [reopen.h](../src/reopen.h). **Since 1.0.5, not tried in a car yet.**
 
-Not possible yet. The radio starts a program by itself, about a minute after it was switched on, if an app's manifest names it as `ServiceProcessName1`. 1.0.0 had a switch that named the
-receiver there, by changing one letter of the manifest in place. The radio did read that at its next start, the receiver ran and the phone connected to it. But the radio waits for a
-service to report through its Qt (`QCoreApplication`), which the receiver does without, so the app's own window never came up. 1.0.1 names no service any more.
+The radio starts a program by itself, about a minute after it was switched on or before it opens the app, if the app's manifest names it as `ServiceProcessName1`.
+Ours names the receiver, in a line that is a comment as shipped; the switch in the settings changes its first letter in place. The radio reads that at its next start.
+
+In 1.0.0 the receiver ran and the phone connected to it, but the app's own window never came up: the radio waits for a service to report to its app manager. The radio's
+Qt does that when a `QCoreApplication` is made from the command line the radio has given, as Homebrew's service does it. So a receiver started by the radio loads `Qt5Core.dll` and leaves its
+first thread to it. One started by the app has nothing to do with Qt. The radio's own CarPlay answers with `NotifyAppActivateFinEvent` (issue #2); that is the next thing to try if this is not enough.
+
+Whatever goes wrong, the app has to open again:
+- The first thing the service does is to put the line to sleep. It comes back once the app's window was seen to open while the service runs.
+- After two starts that were bad, or without that window, the switch goes off.
+- Once it has worked the line stays. If the window later does not come although the radio was asked for it, it sleeps again.
+- A file or folder on a USB stick whose name begins with `SensusCarPlay-off` turns it off and gets the reports.
+
+There is a second way: an app that was in the fourth tile is opened by the radio after some 70 seconds, and listens for the phone then if the switch is on. When the phone comes and
+there is no window, QtArbiter is asked to open it.
 
 What the radio does not give yet just after its start, Bonjour and the firewall, is asked for again. The receiver ends when Homebrew has an update
 of the app ready, but not while CarPlay is on.

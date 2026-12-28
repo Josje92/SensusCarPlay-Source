@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.4 beta"
+    property string version: "1.0.5 beta"
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -104,6 +104,8 @@ Item {
         row("Centre picture", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "error "+mainError),
         row("Driver display map", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "drawn   •   "+mapDrawn, mapDisplay ? "display error "+mapDisplay : "decoder error "+(mapDecoder&65535))
     ]
+    property int autoStart: 0
+    property int autoFailed: 0                           // 1 it could not be changed, 2 it went off by itself
     property bool big: !!full || !nativeHost
     property int page: 0                                 // 0 the first screen, 1 settings, 2 test
     property bool settings: big && page>0
@@ -186,7 +188,7 @@ Item {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 28
-                font.pixelSize: 20; color: "#7f98a6"; text: root.version
+                font.pixelSize: 20; color: "#7f98a6"; text: root.version+(autoStart ? "   •   starts with the car" : "")
             }
         }
         // ---- the two tabs
@@ -208,18 +210,23 @@ Item {
             x: 28; y: 166; width: parent.width-56; height: parent.height-166
             Rectangle {
                 width: parent.width; height: explain.y+explain.height+24; radius: 14; color: "#0f2431"
-                Text { id: what; x: 24; y: 28; font.pixelSize: 28; color: "#7f98a6"; text: "Start with the car" }
+                Text { id: what; x: 24; y: 28; font.pixelSize: 28; color: "white"; text: "Start with the car" }
                 Rectangle {
                     objectName: "switch"
                     anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 96; height: 52; radius: 26
-                    color: "#1b2f3b"
-                    Rectangle { x: 4; y: 4; width: 44; height: 44; radius: 22; color: "#4a606d" }
+                    color: autoStart ? "#44dec4" : "#2b4352"
+                    Rectangle { x: autoStart ? 48 : 4; y: 4; width: 44; height: 44; radius: 22; color: "white" }
+                    // Larger than what is seen: it is used in a car
+                    MouseArea { anchors.fill: parent; anchors.margins: -18; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
                 }
                 Text {
                     id: explain
                     objectName: "explain"
-                    x: 24; y: 88; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "#7f98a6"
-                    text: "Not available yet. In the last version it could keep the app from opening. Open the app and tap Connect."
+                    x: 24; y: 88; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 23; color: autoFailed ? "#ffca81" : "#9db6c4"
+                    text: autoFailed===2 ? "It went off by itself: the app did not open the last two times it was started with the car. You can turn it on again." :
+                          autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
+                          autoStart ? "On (experimental). SensusCarPlay gets ready about a minute after the car is started. After the next start, open the app once: only then does it stay on. If the app does not open, restart the car once more, or plug in a USB stick with a file named SensusCarPlay-off." :
+                                      "Off. Experimental: turn it on to have CarPlay open by itself when you plug in the iPhone."
                 }
             }
             Text {

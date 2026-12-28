@@ -18,6 +18,8 @@ static bool looked;
 enum : unsigned { Hidden=1200, Seen=3500 };              // ms: after which a window that was asked stays hidden; that long it has to be seen after a choice
 static unsigned full;                                     // how often the window was asked to come on the whole screen
 static unsigned forward;                                  // after a choice: when the hidden window was asked to come forward
+static volatile unsigned missing;                         // it was asked for and did not come (boot.h)
+static volatile unsigned arrived;                         // "Start with the car", and a phone has come (receiver.cpp)
 static void (*opens)();                                   // called when we open the app (fourth.h)
 static void (*hides)();                                   // called when it stays hidden after a choice (fourth.h)
 static bool library() {
@@ -59,9 +61,19 @@ static void enter(unsigned window,bool seen) {
     // Gone: from here on as after a choice
     closing=0; door=0; chosen=(t-Settled)|1;
 }
+// Without a window ours is opened. One that is there comes on the whole screen by itself (main.cpp)
+static void arrive(unsigned window) {
+    if(!arrived || began || chosen || door) return;
+    const unsigned t=GetTickCount();
+    arrived=0;
+    if(window && (int)(t-window)<(int)Silent) return;
+    ihu_log(L"[reopen] the phone has come, and there is no window");
+    chosen=(t-Settled)|1;
+}
 // window: the last sign of the app's window; seen: it is on the screen. True once when the tiles are to be told again
 static bool step(unsigned window,bool seen) {
     enter(window,seen);
+    arrive(window);
     const unsigned t=GetTickCount(),c=chosen;
     if(c && c!=began) { began=c; asked=tries=forward=0; again=(c+3000)|1; }
     if(began && (int)(t-began)>=(int)Settled) {
@@ -75,7 +87,7 @@ static bool step(unsigned window,bool seen) {
             else if((int)(t-forward)>=(int)Hidden) { ihu_log(L"[reopen] our window stays hidden after the choice, and plays on"); began=0; chosen=0; }
         } else if(!asked || (int)(t-asked)>(int)Patience) {
             if(!looked) { looked=true; library(); }
-            if(!activate || !text || tries>=Tries) { if(tries) ihu_log(L"[reopen] our window does not come back"); began=0; chosen=0; }
+            if(!activate || !text || tries>=Tries) { if(tries) { missing=1; ihu_log(L"[reopen] our window does not come back"); } began=0; chosen=0; }
             else { ++tries; open(); asked=GetTickCount()|1; }
         }
     }
