@@ -1,6 +1,6 @@
 // src/wheel.h and src/present.h against a pretended radio, which calls its own CarPlay as the real one does.
 #include <ihu/ihu.h>
-namespace quiet { static volatile int wanted; }
+namespace quiet { static volatile int wanted,named; static volatile unsigned turn; }
 namespace shared { static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"

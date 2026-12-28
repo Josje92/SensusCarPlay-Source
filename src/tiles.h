@@ -15,7 +15,7 @@ static void (*unlock)(const void*),(*ring)(const void*);
 alignas(8) static unsigned mutex[16],bell[16];            // objects of the radio's, with more room than they take
 static volatile unsigned *queue;
 static bool looked,usable;
-static unsigned active=Unknown,media=Unknown,quietSince;
+static unsigned active=Unknown,media=Unknown,quietSince,turn;
 static bool library() {
     HANDLE s=LoadLibraryW(L"NStandardLib.dll"),c=LoadLibraryW(L"coredll.dll");
     HANDLE (*create)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*); void *(*map)(HANDLE,DWORD,DWORD,DWORD,DWORD);
@@ -76,6 +76,9 @@ static void step(bool here,bool source,bool music) {
     if(!here && active!=0) return;                        // nothing was told, nothing is taken back
     if(!looked) { looked=true; usable=library(); }
     if(!usable) return;
+    // DiPO.exe answers otherwise now (quiet.h): the HMI is to ask
+    if(!here) for(int i=0;i<12 && quiet::named;i++) Sleep(50);
+    if(turn!=quiet::turn) { turn=quiet::turn; post(L"notifyStatusAreaUpdate",0,Nothing); }
     if(!here) { play(Gone); post(L"notifyActiveStatus",1); active=1; media=Unknown; return; }
     if(active!=0) { active=0; quietSince=0; post(L"UpdateFunctionAvailability",0,Text,L"IPodOut"); post(L"notifyStatusAreaUpdate",0,Nothing); post(L"notifyActiveStatus",0); }
     // Between two titles there is no sound for a moment: that is no pause.
