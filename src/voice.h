@@ -1,4 +1,5 @@
 #pragma once
+#include "lent.h"
 // The car's loudspeakers and microphone for the phone. After sound.c and mic.c of
 // SensusAndroidAutoPlus by aaayd (GPL-3.0): how a program asks the car for its sound, which
 // device it gets, and how the streams are mixed. Runs in the app, because the car gives its
@@ -15,11 +16,11 @@ using Member=unsigned char (*)(void*);                    // a bool member funct
 static void *resources,*media;
 static Member give,ask,stopped,askInfo,giveInfo,askMic,giveMic,askMicInfo,giveMicInfo;
 static unsigned char (*deviceId)(void*,int,DWORD*),(*mute)(void*,int);
-static volatile int ours,infoOurs,micOurs,micInfoOurs;
+static volatile int ours,infoOurs,micOurs,micInfoOurs,back;       // back: the car gave us its sound again on its own
 // AbstractQVICIFResourceStatCallBack: a destructor and 13 calls, each with one answer
 #define CALL(n,does) static void call##n(void*,int a) { a&=255; does; }
 CALL(0,(void)a) CALL(1,infoOurs=a) CALL(2,infoOurs=0) CALL(3,infoOurs=a) CALL(4,ours=a) CALL(5,ours=0)
-CALL(6,if(a!=ours) ihu_log(L"[sound] the car: its sound is %s",a ? L"ours" : L"another's"); ours=a)
+CALL(6,if(a!=ours) ihu_log(L"[sound] the car: its sound is %s",a ? L"ours" : L"another's"); if(a && !ours) back=1; ours=a)
 CALL(7,micInfoOurs=a) CALL(8,micInfoOurs=0) CALL(9,micInfoOurs=a) CALL(10,micOurs=a) CALL(11,micOurs=0) CALL(12,micOurs=a) CALL(13,(void)a)
 #undef CALL
 static void *const calls[14]={(void*)call0,(void*)call1,(void*)call2,(void*)call3,(void*)call4,(void*)call5,(void*)call6,(void*)call7,(void*)call8,(void*)call9,(void*)call10,(void*)call11,(void*)call12,(void*)call13};
@@ -51,9 +52,12 @@ static bool wait(volatile int &what,unsigned ms) { for(unsigned i=0;i<ms/25 && !
 // Bluetooth and, it seems, silences us. Then another of its outputs is tried, each call the next.
 static volatile unsigned loudAt;                          // when the phone last said something that can be heard
 static unsigned scanned,loudest,turnSeen;
-static bool callNew,busy,apartFailed;                     // busy: the car is in a call of its own
+static bool callNew,lendNew,busy,apartFailed;                     // busy: the car is in a call of its own
 static bool speaking(int ms) { return loudAt && (int)(GetTickCount()-loudAt)<ms; }
 static bool apart() { const Sound &s=area->sound[0]; return busy && s.call && s.on && !apartFailed; }
+// Is this one for lent.h? A call always, everything else that is not music only when the car's sound is not ours:
+// the assistant over our music works without.
+static bool lendable() { const Sound &s=area->sound[0]; return lendNew && s.on && s.kind!=1 && (s.call || !ours) && lent::ready(); }
 // Looks at what has come, before it is played
 static void scan() {
     Sound &s=area->sound[0];
@@ -118,14 +122,14 @@ static bool wanted;                                       // the phone plays, an
 static void look() {
     Sound &s=area->sound[0];
     if(s.turn!=turnSeen) {
-        loudAt=0; loudest=0; scanned=s.in; busy=apartFailed=false; callNew=s.call!=0;
+        loudAt=0; loudest=0; scanned=s.in; busy=apartFailed=false; callNew=s.call!=0; lendNew=s.kind!=1;
         __atomic_store_n(&turnSeen,s.turn,__ATOMIC_RELEASE); wanted=true; ihu_log(L"[sound] the phone plays: kind %u, %u Hz, %u channels",s.kind,s.rate,s.channels); }
     scan();
     if(!s.on && wanted) { wanted=false; if(s.kind==2) ihu_log(L"[talk] over; the loudest from the phone %u",loudest); ihu_log(L"[sound] the phone stops; gaps %u, cuts %u",area->gaps,area->cuts); }
 }
 // Is the car in a call of its own? Then it keeps its second output.
 static void check() {
-    if(!callNew) return;
+    if(!callNew || lendable()) return;
     callNew=false;
     if(!askInfo) return;
     const int r=askInfo(resources)&255; const bool got=wait(infoOurs,300);
@@ -142,6 +146,24 @@ static int another() {
     const int t=found[area->calls++%n];
     ihu_log(L"[talk] the call goes to output type %d, one of %d",t,n);
     return t;
+}
+// The outputs by the names the radio's own CarPlay looks for: the voice of a call has one of its own.
+static unsigned named(const wchar_t *what) {
+    struct Caps { WORD maker,product; DWORD version; wchar_t name[32]; DWORD formats; WORD channels,reserved; DWORD support; };
+    static unsigned (*count)(); static int (*about)(unsigned,Caps*,unsigned); static bool told;
+    static Caps c;
+    if(!count && (!take(count,core,L"waveOutGetNumDevs") || !take(about,core,L"waveOutGetDevCaps"))) { count=0; return ~0u; }
+    unsigned found=~0u; const unsigned n=count();
+    for(unsigned i=0;i<n && i<16;i++) {
+        c=Caps{};
+        if(about(i,&c,84)) continue;
+        c.name[31]=0;
+        if(!told) ihu_log(L"[sound] output %u: %s, formats %x, channels %u",i,c.name,c.formats,c.channels);
+        unsigned k=0; while(what[k] && c.name[k]==what[k]) k++;
+        if(what[k]==c.name[k]) found=i;
+    }
+    told=true;
+    return found;
 }
 // On the car's main output, or on the one for spoken directions over the radio. False: it does not work.
 static bool playOn(int type) {
@@ -161,7 +183,7 @@ static bool playOn(int type) {
         look(); check();
         if(call) { if(!apart()) break; }
         else if(main) {
-            if(apart()) break;
+            if(apart() || lendable()) break;
             if(!ours) break;                              // asking now would take it back from whoever has just got it
             if(GetTickCount()-asked>1000) { ask(resources); asked=GetTickCount(); if(!ours) break; }
         } else {
@@ -179,6 +201,52 @@ done:
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
     wClose(out);
     ihu_log(L"[sound] output closed after %u ms",written*10);
+    return good;
+}
+// A call, the assistant or a short sound, while the radio holds its own back (lent.h)
+static unsigned silent=20000;
+static bool playLent() {
+    static short samples[Buffers][Frames*2],mixed[Frames*2]; static Header header[Buffers];
+    Sound &s=area->sound[0];
+    const unsigned turn=turnSeen,kind=s.call ? lent::Phone : s.kind==2 ? lent::Speech : lent::Other;
+    lendNew=false;
+    if(!lent::start(kind)) return false;
+    unsigned d=named(s.call ? L"Voice Output" : L"RG Output");
+    if(d==~0u) d=device(4);
+    const Format tries[]={{1,(WORD)s.channels,s.rate,s.rate*s.channels*2,(WORD)(s.channels*2),16,0},{1,2,48000,192000,4,16,0},{1,2,44100,176400,4,16,0}};
+    HANDLE out=0; unsigned k=0,written=0; int e=1;
+    for(;k<3;k++) { e=wOpen(&out,d,&tries[k],0,0,0); ihu_log(L"[lent] output %d at %u Hz, %u channels: %d (0 is good)",(int)d,tries[k].rate,tries[k].channels,e); if(!e) break; }
+    if(e) { lent::stop(); return false; }
+    const unsigned c=tries[k].channels,rate=tries[k].rate;
+    bool good=true;
+    for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*c*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] buffer: %d",e); good=false; } header[i].flags|=Done; }
+    callNew=false;                                        // the radio has been asked already
+    unsigned in=s.in,came=GetTickCount(),ended=0;
+    for(unsigned i=0;good;i=(i+1)%Buffers) {
+        volatile DWORD *flags=&header[i].flags;
+        const unsigned t=GetTickCount();
+        while(!(*flags&Done) && good) { if(GetTickCount()-t>3000) { ihu_log(L"[lent] the output has stopped taking anything"); good=false; } else Sleep(3); }
+        if(!good) break;
+        look();
+        if(turnSeen!=turn) break;                         // the next one asks for itself
+        const unsigned now=GetTickCount();
+        if(in!=s.in) { in=s.in; came=now; }
+        if(!s.on) { if(!ended) ended=now|1; if(waiting(0)<2 || (int)(now-ended)>1000) break; }
+        // The phone sends all the time. Without this the radio would stay quiet when the receiver has gone.
+        if(now-came>silent) { ihu_log(L"[lent] nothing comes from the phone"); wanted=false; break; }
+        fill(mixed,rate);
+        for(unsigned n=0;n<Frames;n++) if(c==2) { samples[i][2*n]=mixed[2*n]; samples[i][2*n+1]=mixed[2*n+1]; } else samples[i][n]=(short)((mixed[2*n]+mixed[2*n+1])/2);
+        *flags&=~(DWORD)Done;
+        if((e=wWrite(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] writing: %d",e); good=false; break; }
+        ++written;
+    }
+    // What is still in the buffers is the end of a word.
+    if(good) for(auto &h:header) { const unsigned t=GetTickCount(); while(!(*(volatile DWORD*)&h.flags&Done) && GetTickCount()-t<200) Sleep(3); }
+    wReset(out);
+    for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
+    wClose(out);
+    lent::stop();
+    ihu_log(L"[lent] over after %u parts, the car's sound is %s",written,ours ? L"ours" : L"another's");
     return good;
 }
 static volatile int again;                                // the driver has pressed a button for the phone: ask anew
@@ -206,8 +274,12 @@ static DWORD run(void*) {
     for(;;) {
         Sleep(20);
         const unsigned before=turnSeen;
-        look(); check();
+        look();
         if(before!=turnSeen) asks=0;
+        // Taken or given back on its own while something short was played is no news for the phone.
+        if(lendable() && playLent()) continue;
+        check();
+        if(back) { back=0; if(ours) { __atomic_store_n(&area->returned,area->returned+1,__ATOMIC_RELEASE); ihu_log(L"[sound] the car's sound is back"); } }
         if(again) { again=0; asks=0; if(!wanted && area->sound[0].on) wanted=true; }
         if(failed>5) { drop(0); drop(1); area->soundError=2; Sleep(500); continue; }
         // Every second until each way was tried, then every 2 and every 5, for a minute: the phone plays, and nobody hears it.

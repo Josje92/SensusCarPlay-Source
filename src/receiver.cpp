@@ -95,10 +95,15 @@ extern "C" int ihu_main(void) {
     CreateMutexW(0,FALSE,L"SensusCarPlayReceiverRun");
     if(GetLastError()==183) return 1;
     path(file,base,L"odbiornik.txt");
-    DeleteFileW(file);
+    // The reports of the last three runs stay, or the next start would wipe out what went wrong.
+    { static const wchar_t *const names[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"}; static wchar_t from[320],to[320];
+      auto move=(BOOL(*)(const wchar_t*,const wchar_t*))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"MoveFileW");
+      path(to,base,names[3]); DeleteFileW(to);
+      for(int i=2;i>=0;i--) { path(from,base,names[i]); path(to,base,names[i+1]); if(move) move(from,to); }
+      DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.14.2");
+    ihu_log(L"[receiver] SensusCarPlay 0.15.0");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
     else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }

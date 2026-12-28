@@ -16,6 +16,7 @@ rm -f "$T/data/stop"
 names=(); ids=()
 run() { local n=$1; shift; perl -e 'alarm 60; exec @ARGV' "$@" > "$T/$n.out" 2>&1 & names+=("$n"); ids+=($!); }
 for n in voice plane quiet decoder bluetooth names dns full; do run $n "$T/$n"; done
+run voice-lent "$T/voice" lent
 for way in programs yes no silent; do run receiver-$way "$T/receiver" $way; done
 run phone "$P" tests/phone.py "$T/host" "$T"
 run preview "$P" preview.py --test
