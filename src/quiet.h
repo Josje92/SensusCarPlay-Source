@@ -6,7 +6,7 @@
 // program that was looked at: its code is compared first, with the sum of Sensus-CarPlay-Core by
 // nis057489, which also shows that its data can be written. In memory only, never in a file.
 namespace quiet {
-enum : unsigned { Code=0x1e000, Bytes=0x1a000, Sum=0x4971fd1f, Switch=0xd03f9 };     // it is always loaded at 0x10000
+enum : unsigned { Code=0x1e000, Bytes=0x1a000, Sum=0x4971fd1f, Switch=0xd03f9, Audio=0xd03a4 };     // it is always loaded at 0x10000
 static BOOL (*readOf)(HANDLE,const void*,void*,DWORD,DWORD*);
 static BOOL (*writeOf)(HANDLE,void*,const void*,DWORD,DWORD*);
 static HANDLE (*openOf)(DWORD,BOOL,DWORD);
@@ -17,6 +17,18 @@ static bool never;                                        // another program, or
 static unsigned lookAt,again;
 static bool look(unsigned char &v) { DWORD got=0; return program && readOf(program,(const void*)(size_t)Switch,&v,1,&got) && got==1; }
 static bool put(unsigned char v) { DWORD n=0; return program && writeOf(program,(void*)(size_t)Switch,&v,1,&n) && n==1; }
+// The radio tells that program which source plays. It notes whose it is (1 CarPlay, 2 another) and its number (0x5d is
+// CarPlay). Only read here: this is how we hear that the driver has chosen another source. 0: not known.
+static volatile unsigned source;
+static void listen() {
+    DWORD got=0; unsigned at=0,whose=0,number=0;
+    if(!program || !readOf(program,(const void*)(size_t)Audio,&at,4,&got) || got!=4 || at<0x10000 || at&3) return;
+    if(!readOf(program,(const void*)(size_t)(at+0x44),&whose,4,&got) || got!=4 || !readOf(program,(const void*)(size_t)(at+0x4c),&number,4,&got) || got!=4) return;
+    const unsigned now=0x10000|(whose&255)<<8|(number&255);
+    if(now==source) return;
+    source=now;
+    ihu_log(L"[quiet] the car's source: %x, whose %u",number&255,whose);
+}
 static void drop() { if(program) CloseHandle(program); program=0; }
 static bool lookUp() {
     HANDLE core=LoadLibraryW(L"coredll.dll"),tool=LoadLibraryW(L"toolhelp.dll");
@@ -82,7 +94,7 @@ static DWORD run(void*) {
     auto handler=(void*(*)(DWORD,LONG(*)(void**)))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"AddVectoredExceptionHandler");
     if(handler) handler(1,onCrash);
     repair();
-    while(!over) { step(); Sleep(200); }
+    while(!over) { step(); if(wanted && !never) listen(); Sleep(200); }
     for(int i=0;i<10 && !off();i++) Sleep(100);
     if(on) ihu_log(L"[quiet] the switch stays on until the phone is connected anew or the radio restarts");
     drop();

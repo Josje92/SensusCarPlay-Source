@@ -75,7 +75,8 @@ Then the app asks for it in two other ways. This is still open.
 
 Calls, and the assistant while the radio plays, use the way of the car's own CarPlay since 0.15.0 ([lent.h](../src/lent.h)): the car quiets its own
 sound until we say that it is over. The phone is told in the same words as well: sound that another source gets is borrowed for 30 seconds,
-then taken. None of this was tried in the car yet.
+then taken. In the car the radio accepted the request for a call, but its voice output took no sound. Once the driver has chosen the radio,
+the car refuses us its media sound, so since 0.15.1 music goes the same way as short sounds. That is not tried yet.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.

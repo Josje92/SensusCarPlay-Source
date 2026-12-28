@@ -52,12 +52,14 @@ static bool wait(volatile int &what,unsigned ms) { for(unsigned i=0;i<ms/25 && !
 // Bluetooth and, it seems, silences us. Then another of its outputs is tried, each call the next.
 static volatile unsigned loudAt;                          // when the phone last said something that can be heard
 static unsigned scanned,loudest,turnSeen;
-static bool callNew,lendNew,busy,apartFailed;                     // busy: the car is in a call of its own
+static bool callNew,lendNew,refused,busy,apartFailed;                     // busy: the car is in a call of its own
 static bool speaking(int ms) { return loudAt && (int)(GetTickCount()-loudAt)<ms; }
 static bool apart() { const Sound &s=area->sound[0]; return busy && s.call && s.on && !apartFailed; }
+static bool wanted;                                       // the phone plays, and the car's sound was not taken away
 // Is this one for lent.h? A call always, everything else that is not music only when the car's sound is not ours:
 // the assistant over our music works without.
-static bool lendable() { const Sound &s=area->sound[0]; return lendNew && s.on && s.kind!=1 && (s.call || !ours) && lent::ready(); }
+// Music too once the car has refused us its sound: after the driver has chosen the radio it does so until it starts anew.
+static bool lendable() { const Sound &s=area->sound[0]; return lendNew && s.on && (s.kind!=1 || (refused && wanted)) && (s.call || !ours) && lent::ready(); }
 // Looks at what has come, before it is played
 static void scan() {
     Sound &s=area->sound[0];
@@ -118,11 +120,10 @@ static void fill(short *out,unsigned rate) {
 }
 // ---- playing
 static int (*wOpen)(HANDLE*,unsigned,const Format*,DWORD,DWORD,DWORD),(*wPrepare)(HANDLE,Header*,unsigned),(*wUnprepare)(HANDLE,Header*,unsigned),(*wWrite)(HANDLE,Header*,unsigned),(*wReset)(HANDLE),(*wClose)(HANDLE);
-static bool wanted;                                       // the phone plays, and the car's sound was not taken away
 static void look() {
     Sound &s=area->sound[0];
     if(s.turn!=turnSeen) {
-        loudAt=0; loudest=0; scanned=s.in; busy=apartFailed=false; callNew=s.call!=0; lendNew=s.kind!=1;
+        loudAt=0; loudest=0; scanned=s.in; busy=apartFailed=false; callNew=s.call!=0; lendNew=true;
         __atomic_store_n(&turnSeen,s.turn,__ATOMIC_RELEASE); wanted=true; ihu_log(L"[sound] the phone plays: kind %u, %u Hz, %u channels",s.kind,s.rate,s.channels); }
     scan();
     if(!s.on && wanted) { wanted=false; if(s.kind==2) ihu_log(L"[talk] over; the loudest from the phone %u",loudest); ihu_log(L"[sound] the phone stops; gaps %u, cuts %u",area->gaps,area->cuts); }
@@ -211,27 +212,36 @@ static bool playLent() {
     const unsigned turn=turnSeen,kind=s.call ? lent::Phone : s.kind==2 ? lent::Speech : lent::Other;
     lendNew=false;
     if(!lent::start(kind)) return false;
-    unsigned d=named(s.call ? L"Voice Output" : L"RG Output");
+    const unsigned second=named(s.call ? L"RG Output" : L"Compress Audio Output"),began=GetTickCount();
+    unsigned d=named(s.call ? L"Voice Output" : L"RG Output"),heard=lent::answers,source=area->source;
     if(d==~0u) d=device(4);
+    bool stuck=false;
     const Format tries[]={{1,(WORD)s.channels,s.rate,s.rate*s.channels*2,(WORD)(s.channels*2),16,0},{1,2,48000,192000,4,16,0},{1,2,44100,176400,4,16,0}};
-    HANDLE out=0; unsigned k=0,written=0; int e=1;
+    HANDLE out=0; unsigned k=0,written=0; int e=1; bool good=true; unsigned c,rate,in,came,ended;
+next:
     for(;k<3;k++) { e=wOpen(&out,d,&tries[k],0,0,0); ihu_log(L"[lent] output %d at %u Hz, %u channels: %d (0 is good)",(int)d,tries[k].rate,tries[k].channels,e); if(!e) break; }
-    if(e) { lent::stop(); return false; }
-    const unsigned c=tries[k].channels,rate=tries[k].rate;
-    bool good=true;
+    if(e) { if(second!=~0u && d!=second) { d=second; k=0; goto next; } lent::stop(); return false; }
+    c=tries[k].channels; rate=tries[k].rate;
+    good=true; stuck=false; written=0;
     for(unsigned i=0;i<Buffers;i++) { header[i]=Header{}; header[i].data=(char*)samples[i]; header[i].length=Frames*c*2; if((e=wPrepare(out,&header[i],sizeof(Header)))) { ihu_log(L"[lent] buffer: %d",e); good=false; } header[i].flags|=Done; }
     callNew=false;                                        // the radio has been asked already
-    unsigned in=s.in,came=GetTickCount(),ended=0;
+    in=s.in; came=GetTickCount(); ended=0;
     for(unsigned i=0;good;i=(i+1)%Buffers) {
         volatile DWORD *flags=&header[i].flags;
         const unsigned t=GetTickCount();
-        while(!(*flags&Done) && good) { if(GetTickCount()-t>3000) { ihu_log(L"[lent] the output has stopped taking anything"); good=false; } else Sleep(3); }
+        while(!(*flags&Done) && good) { if(GetTickCount()-t>1000) { ihu_log(L"[lent] the output has stopped taking anything"); good=false; stuck=true; } else Sleep(3); }
         if(!good) break;
         look();
         if(turnSeen!=turn) break;                         // the next one asks for itself
         const unsigned now=GetTickCount();
         if(in!=s.in) { in=s.in; came=now; }
         if(!s.on) { if(!ended) ended=now|1; if(waiting(0)<2 || (int)(now-ended)>1000) break; }
+        // The driver has chosen something else, the radio for example. The first second may still be our own doing.
+        if(s.kind==1 && source && area->source!=source) {
+            if(now-began<1000) source=area->source;
+            else { ihu_log(L"[lent] the car plays another source now"); wanted=false; __atomic_store_n(&area->taken,area->taken+1,__ATOMIC_RELEASE); break; }
+        }
+        if(heard!=lent::answers) { heard=lent::answers; ihu_log(L"[lent] the radio has something to say"); }
         // The phone sends all the time. Without this the radio would stay quiet when the receiver has gone.
         if(now-came>silent) { ihu_log(L"[lent] nothing comes from the phone"); wanted=false; break; }
         fill(mixed,rate);
@@ -245,6 +255,8 @@ static bool playLent() {
     wReset(out);
     for(auto &h:header) wUnprepare(out,&h,sizeof(Header));
     wClose(out);
+    // This output takes nothing: the other one, while the radio still holds back.
+    if(stuck && second!=~0u && d!=second && turnSeen==turn && s.on) { d=second; k=0; out=0; ihu_log(L"[lent] the other output is tried"); goto next; }
     lent::stop();
     ihu_log(L"[lent] over after %u parts, the car's sound is %s",written,ours ? L"ours" : L"another's");
     return good;
@@ -259,9 +271,10 @@ static bool request(unsigned n) {
     if(way==1) stopped(resources);
     if(way==2 && give) { const int r=give(resources)&255; ihu_log(L"[sound] given back: %d",r); Sleep(200); }
     if(way==3 && hearAgain) { const int r=hearAgain(resources,listener)&255; ihu_log(L"[sound] listening anew: %d",r); }
-    ours=0;
+    ours=0; back=0;
     const int r=ask(resources)&255; const bool got=wait(ours,500);
     ihu_log(L"[sound] asked the car for its sound, time %u, %s: %d, it is %s",n,ways[way],r,got ? L"ours" : L"another's");
+    refused=!got;
     return got;
 }
 static DWORD run(void*) {

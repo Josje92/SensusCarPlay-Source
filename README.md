@@ -40,7 +40,8 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | Music, Siri with its answers | works |
 | No "Apple CarPlay connection error" from the car's own CarPlay | works since 0.8.1 |
 | Phone calls | **not reliable:** the other side may not hear you. 0.15.0 asks for the sound as the car's own CarPlay does, not tried yet |
-| Siri while the radio plays, music that goes on after an interruption | new in 0.15.0, not tried yet |
+| Siri while the radio plays, music that goes on after an interruption | new in 0.15.0, not confirmed |
+| Music from CarPlay after the radio was chosen | the car refused it with 0.15.0; 0.15.1 asks in another way, not tried yet |
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
 | Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). 0.14.0 looks for the phone in the hotspot and asks it to connect, not tried yet |
 | Sound after the phone is connected again | works in the car with 0.12.0, then a media app; 0.13.0 is in the lowest place again, not tried yet |
@@ -48,7 +49,7 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | Other cars and IHU versions | not tried |
 
 The last version whose CarPlay by cable was looked at in the car is 0.10.0. The Bluetooth
-part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. Of 0.13.0 to 0.15.0 only the full screen of 0.14.2 was confirmed.
+part of the wireless test was tried in the car up to 0.11.1. Sound after a new connection and the buttons were tried in the car with 0.12.0. Of 0.13.0 to 0.15.1 only the full screen of 0.14.2 was confirmed.
 
 ## Use
 

@@ -21,6 +21,8 @@ int main() {
     // It ends and comes back; a value that is not known; a crash; a refusal
     there=false; s=0; step(); assert(!on && !program); clock_+=3000; step(); assert(!on); there=true; step(); assert(!on); clock_+=3000; step(); assert(s==1);
     onCrash(0); assert(!s && over); over=0; on=0; s=7; step(); assert(never && s==7 && !on); never=false; s=0; may=false; step(); assert(never && !s && !on); may=true; never=false; drop(); lookAt=0;
+    // Which source plays: read from the same program, nothing is written
+    { auto set=[&](size_t a,unsigned v) { memcpy(&mem[a],&v,4); }; assert(program || find()); const int w=puts_; set(0xd03a4,0); listen(); assert(!source); set(0xd03a4,0xe0000); set(0xe0044,1); set(0xe004c,0x5d); listen(); assert(source==0x1015d); set(0xe0044,2); set(0xe004c,3); listen(); listen(); assert(source==0x10203 && puts_==w && said.find("source: 3, whose 2")!=said.npos); there=false; listen(); assert(source==0x10203); there=true; }
     // Left on by a run that was killed; the radio's own use for a moment is not touched
     s=1; repair(); assert(!s); drop(); wanted=0; over=1; run(0); assert(handler && !s); puts(said.c_str()); puts("OK");
 }

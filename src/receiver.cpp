@@ -103,10 +103,10 @@ extern "C" int ihu_main(void) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.15.0");
+    ihu_log(L"[receiver] SensusCarPlay 0.15.1");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
-    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
+    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=shared::area->source=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
     if(sock::four) ihu_log(L"[receiver] without a cable");
     if(status.problem) ;
     else if(!sock::start()) status.problem=1;
@@ -139,6 +139,7 @@ extern "C" int ihu_main(void) {
             finder::joined=session::lines[0].line!=sock::None || session::lines[1].line!=sock::None || session::lines[2].line!=sock::None;
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now;
+            shared::area->source=quiet::source;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
             status.step=status.now ? StepLive : status.joined ? StepJoined : status.phone ? StepPhone : StepWait;
             status.ms=t-begun;
@@ -159,6 +160,12 @@ extern "C" int ihu_main(void) {
             status.session,status.offers,status.live,status.events,status.main,status.mainWidth,status.mainHeight,status.map,status.mapWidth,status.mapHeight,status.broken,status.audio);
     ihu_log(L"[receiver] map: decoded %u, decoder %x, drawn %u, display %u, dropped %u",status.decoded,status.decoder,status.drawn,status.display,session::flow.dropped);
     status.exported=stick::run(base);
+    if(status.exported==1 && shared::area) {
+        status.saving=1; shared::area->status=status;
+        programs::libraries(stick::folder,[]{ status.ms=GetTickCount()-begun; shared::area->status=status; });
+        status.saving=0;
+        stick::run(base);
+    }
     if(status.exported==1 && shared::area && status.drawn && !dim::own) {
         status.saving=1; shared::area->status=status;
         programs::save(stick::folder,[]{ status.ms=GetTickCount()-begun; shared::area->status=status; });
