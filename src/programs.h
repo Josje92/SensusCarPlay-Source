@@ -99,16 +99,28 @@ static bool memory(HANDLE process,DWORD base,const wchar_t *name) {
 }
 // The radio keeps its libraries inside the system, where no file can be read. Loaded here, they
 // can be: once more, without running anything of them. Every program has them at the same address.
-static void loaded(const wchar_t *part,DWORD at,const wchar_t *name) {
+static bool loaded(const wchar_t *part,DWORD at,const wchar_t *name) {
     HANDLE core=LoadLibraryW(L"coredll.dll");
     auto load=(HANDLE(*)(const wchar_t*,HANDLE,DWORD))GetProcAddressW(core,L"LoadLibraryExW");
     auto drop=(BOOL(*)(HANDLE))GetProcAddressW(core,L"FreeLibrary");
     HANDLE h=load ? load(part,0,1) : 0;                   // DONT_RESOLVE_DLL_REFERENCES
-    if(!h) { ihu_log(L"[programs] %s cannot be loaded, error %u",part,GetLastError()); return; }
+    if(!h) { ihu_log(L"[programs] %s cannot be loaded, error %u",part,GetLastError()); return false; }
     if(!at) at=whereIs(0,part)              /* 0: this process */;
-    memory((HANDLE)(size_t)0x42,at,name);                 // 0x42: this process
+    const bool good=memory((HANDLE)(size_t)0x42,at,name); // 0x42: this process
     if(drop) drop(h);
+    return good;
 }
+// Is a copy from an earlier run complete? Its own header says how long it must be.
+static bool whole(const wchar_t *name) {
+    HANDLE f=CreateFileW(name,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
+    if(f==INVALID_HANDLE_VALUE) return false;
+    DWORD got=0; const DWORD n=GetFileSize(f,0);
+    const bool read=ReadFile(f,block,4096,&got,0) && got==4096;
+    CloseHandle(f);
+    const unsigned at=read && block[0]=='M' && block[1]=='Z' ? word(block+0x3c) : 4096;
+    return at<4096-0x54 && word(block+at+0x50)==n;
+}
+static unsigned parted,partsDone,kept;                    // of the libraries: how many there are, looked at, on the stick
 static bool begin(const wchar_t *to,void (*beat)()) {
     folder=to; tick=beat; total=0;
     HANDLE lib=LoadLibraryW(L"toolhelp.dll");
@@ -118,19 +130,67 @@ static bool begin(const wchar_t *to,void (*beat)()) {
     for(auto &w:want) if(can && !(*w.to=GetProcAddressW(lib,w.name))) { ihu_log(L"[programs] missing %s",w.name); can=false; }
     return can;
 }
-// What the way to the car's sound goes through, to be read at home: for the driver's own stick only.
+// Every library that a program has loaded, those that its libraries need as well
+static void parts(const wchar_t *to,const wchar_t *program) {
+    static wchar_t names[128][64],name[96],there[340]; static Process p; static Module m;
+    unsigned n=0; DWORD id=0;
+    HANDLE h=tool.snapshot(0x40000002,0);
+    if(h && h!=INVALID_HANDLE_VALUE) { p.size=sizeof p; if(tool.processFirst(h,&p)) do { if(same(p.exe,program)) id=p.id; p.size=sizeof p; } while(!id && tool.processNext(h,&p)); tool.close(h); }
+    if(!id) { ihu_log(L"[programs] %s does not run",program); return; }
+    h=tool.snapshot(0x40000008,id);
+    if(!h || h==INVALID_HANDLE_VALUE) { ihu_log(L"[programs] %s: its parts are not told, error %u",program,GetLastError()); return; }
+    m.size=sizeof m;
+    if(tool.moduleFirst(h,&m)) do { unsigned k=0; for(;k<63 && m.name[k];k++) names[n][k]=m.name[k]; names[n++][k]=0; m.size=sizeof m; } while(n<128 && tool.moduleNext(h,&m));
+    tool.close(h);
+    ihu_log(L"[programs] %s has %u parts",program,n);
+    parted=n;
+    for(unsigned i=0;i<n;i++) {
+        partsDone=i; tick();
+        if(same(names[i],program)) continue;
+        wsprintfW(name,L"%s-pamiec.bin",names[i]); wsprintfW(there,L"%s\\%s",to,name);
+        if(whole(there) || loaded(names[i],0,name)) ++kept;
+    }
+    partsDone=n;
+    ihu_log(L"[programs] %u of them are on the stick",kept);
+}
+// The program that draws the home screen with its tiles: its name is not known, but like the radio's own CarPlay it
+// uses EBLib.dll. All programs are named in the report, and those that use it are read.
+static void screens(const wchar_t *to) {
+    static struct { DWORD id,base; wchar_t exe[64]; } all[64]; unsigned n=0;
+    static Process p; static Module m; static wchar_t name[96],there[340];
+    HANDLE core=LoadLibraryW(L"coredll.dll");
+    auto openOf=(HANDLE(*)(DWORD,BOOL,DWORD))GetProcAddressW(core,L"OpenProcess");
+    if(!openOf || !(*(void**)&readOf=(void*)GetProcAddressW(core,L"ReadProcessMemory"))) { ihu_log(L"[programs] memory cannot be read"); return; }
+    HANDLE h=tool.snapshot(0x40000002,0);
+    if(!h || h==INVALID_HANDLE_VALUE) return;
+    p.size=sizeof p;
+    if(tool.processFirst(h,&p)) do { all[n].id=p.id; all[n].base=p.base; unsigned k=0; for(;k<63 && p.exe[k];k++) all[n].exe[k]=p.exe[k]; all[n++].exe[k]=0; p.size=sizeof p; } while(n<64 && tool.processNext(h,&p));
+    tool.close(h);
+    for(unsigned i=0;i<n;i++) {
+        const auto &a=all[i];
+        const bool draws=whereIs(a.id,L"EBLib.dll")!=0;
+        ihu_log(L"[programs] program %s, base %x%s",a.exe,a.base,draws ? L", draws panels" : L"");
+        if(!draws || same(a.exe,L"DiPO.exe") || same(a.exe,L"Navi.exe")) continue;
+        h=tool.snapshot(0x40000008,a.id);
+        if(h && h!=INVALID_HANDLE_VALUE) { m.size=sizeof m; if(tool.moduleFirst(h,&m)) do { ihu_log(L"[programs]   part %s, %u bytes",m.name,m.bytes); m.size=sizeof m; } while(tool.moduleNext(h,&m)); tool.close(h); }
+        wsprintfW(name,L"%s-pamiec.bin",a.exe); wsprintfW(there,L"%s\\%s",to,name);
+        if(whole(there)) continue;
+        HANDLE process=openOf(0,0,a.id);
+        if(!process) process=openOf(0x1f0fff,0,a.id);
+        if(!process) { ihu_log(L"[programs] %s cannot be opened, error %u",a.exe,GetLastError()); continue; }
+        memory(process,a.base ? a.base : 0x10000,name);
+        CloseHandle(process);
+    }
+}
+// What the radio's own CarPlay is made of and what draws the tiles, to be read at home: for the driver's own stick only.
 static void libraries(const wchar_t *to,void (*beat)()) {
     const bool can=begin(to,beat);
     HANDLE core=LoadLibraryW(L"coredll.dll");
     *(void**)&unreadable=(void*)GetProcAddressW(core,L"IsBadReadPtr");
+    parted=partsDone=kept=0;
     if(!can) return;
-    static const wchar_t *const names[][2]={{L"RNCommLib.dll",L"RNCommLib-pamiec.bin"},{L"IPILib.dll",L"IPILib-pamiec.bin"},{L"QtVictoriaIF.dll",L"QtVictoriaIF-pamiec.bin"}};
-    for(auto &n:names) {
-        static wchar_t there[340];
-        wsprintfW(there,L"%s\\%s",to,n[1]);
-        if(size(there)) continue;                         // from an earlier run
-        loaded(n[0],0,n[1]);
-    }
+    parts(to,L"DiPO.exe");
+    screens(to);
 }
 static void save(const wchar_t *to,void (*beat)()) {
     const bool can=begin(to,beat);

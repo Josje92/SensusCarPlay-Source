@@ -121,5 +121,5 @@ does not get back.
 ## What the program writes
 
 Only into its own folder `data` on the radio: the report, its own key, the keys of paired phones, and notes for putting the driver display back. **Clear
-data** deletes them. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
+data** deletes them. **Get DiPO libraries** copies the libraries that the radio's own CarPlay has loaded to your USB stick. If the driver display could not be used, the report may come with copies of the radio's libraries and of the
 navigation's memory, to find out why. **These belong to Volvo and may contain where you were: keep them to yourself.**

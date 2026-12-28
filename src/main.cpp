@@ -20,6 +20,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "wipe.h"
 #define ihu_log(text,...) ihu_log(L"%u " text,GetTickCount(),##__VA_ARGS__)
 #include "voice.h"
+#include "libraries.h"
 #include "full.h"
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
@@ -193,8 +194,11 @@ public:
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
+  void showLibraries() { set("libraryDone",(int)programs::partsDone); set("libraryCount",(int)programs::parted); set("libraryKept",(int)programs::kept); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
+    if(libraries::state==libraries::Working) return;
+    if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
     if(what==2) { set("exported",(int)stick::run(g_base)); return; }
     if(what==3) { if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
@@ -249,6 +253,7 @@ public:
 protected:
   void timerEvent(QTimerEvent *) override {
     readStatus(); readBlue();
+    if(libraries::state==libraries::Working) { libraries::ended(g_base); showLibraries(); }
     watch();
     // This app is for the whole screen: whenever it is opened, it asks for it (full.h).
     // Not after Home, or nobody could leave it.

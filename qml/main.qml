@@ -44,6 +44,14 @@ Item {
     property int saving: 0
     property int wiped: 0
     property int sure: 0
+    // Copying the radio's libraries: 1 it goes on, 2 done, 3 no stick, 4 failed
+    property int libraries: 0
+    property int libraryDone: 0
+    property int libraryCount: 0
+    property int libraryKept: 0
+    property string libraryGuide: libraries===1 ? "Copying the DiPO libraries"+(libraryCount ? ": "+libraryDone+" of "+libraryCount : "")+". Keep the USB stick in and this screen open." :
+        libraries===2 ? "Saved "+libraryKept+" of "+libraryCount+" DiPO libraries. You can remove the USB stick." :
+        libraries===3 ? "No USB stick found. Plug one in and tap again." : "The DiPO libraries could not be copied. The report on the USB stick says why."
     // CarPlay without a cable: 1 it works, 2 it is over, 3 it broke off. How far it came over Bluetooth;
     // the car's hotspot: 1 ready, 2 not told, 3 it does not go on; knocks: 1 our answer is lost, 2 the phone got through;
     // far: 1 a guest of the hotspot answers the radio, 2 the iPhone was found there, 4 it agreed to connect
@@ -107,13 +115,13 @@ Item {
         Text {
             anchors.right: parent.right; anchors.rightMargin: 28; anchors.baseline: title.baseline
             font.pixelSize: 22; color: "#9db6c4"
-            text: running===1 ? Math.floor(ms/1000)+" s" : "0.15.1"
+            text: running===1 ? Math.floor(ms/1000)+" s" : "0.15.2"
         }
         Text {
             id: help
             x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
             wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
-            text: full || !nativeHost || running || blue ? (blue ? blueGuide : guide) : "Tap to open full screen."
+            text: full || !nativeHost || running || blue || libraries===1 ? (libraries && running!==1 && blue!==1 ? libraryGuide : blue ? blueGuide : guide) : "Tap to open full screen."
         }
         Column {
             visible: !!full || !nativeHost
@@ -121,7 +129,7 @@ Item {
             Repeater {
                 model: 9
                 Item {
-                    width: parent.width; height: 54
+                    width: parent.width; height: 50
                     Rectangle { width: parent.width; height: 1; color: "#1d3444" }
                     Text { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 25; color: "white"; text: rows[index][0] }
                     Text {
@@ -134,26 +142,38 @@ Item {
         }
         Text {
             visible: !!full || !nativeHost
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 124; x: 28; width: parent.width-56
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 170; x: 28; width: parent.width-56
             wrapMode: Text.WordWrap; font.pixelSize: 17; color: "#7f98a6"
             text: "Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI). GPL-3.0, no warranty."
         }
+        Rectangle {
+            objectName: "button4"
+            visible: !!full || !nativeHost
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 104; x: 28; width: parent.width-56; height: 56; radius: 12
+            color: copying.enabled ? "#c9b8ff" : "#2b4352"
+            Text {
+                anchors.centerIn: parent; font.pixelSize: 21; color: copying.enabled ? "#07131d" : "#9db6c4"
+                text: libraries===1 ? "Copying…" : "Get DiPO libraries (USB stick)"
+            }
+            MouseArea { id: copying; anchors.fill: parent; enabled: running!==1 && blue!==1 && libraries!==1; onClicked: root.probe(6) }
+        }
         Row {
             visible: !!full || !nativeHost
-            anchors.bottom: parent.bottom; anchors.bottomMargin: 34; x: 28; spacing: 12
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 24; x: 28; spacing: 12
             Repeater {
                 model: 4
                 Rectangle {
                     objectName: "button"+index
-                    width: (pane.width-92)/4; height: 80; radius: 12
+                    width: (pane.width-92)/4; height: 68; radius: 12
                     color: !tap.enabled ? "#2b4352" : index===3 ? "#8fc7ff" : index===2 ? (sure ? "#ff9b8a" : "#9db6c4") : index ? "#ffe494" : "#44dec4"
                     Text {
                         anchors.centerIn: parent; font.pixelSize: 21; color: tap.enabled ? "#07131d" : "#9db6c4"
                         text: index===3 ? (blue===1 ? "Stop test" : "Wireless test") : index===2 ? (sure ? "Really delete?" : ["Clear data","Data deleted","Not all deleted"][wiped]) : index ? ["Save to USB","Saved to USB","No USB stick","Save failed"][exported] : running===1 ? "Stop" : running ? "Reconnect" : "Connect"
                     }
                     MouseArea { id: tap; anchors.fill: parent; 
-                        enabled: index===3 ? running!==1 || blue===1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1)
+                        enabled: libraries!==1 && (index===3 ? running!==1 || blue===1 : blue!==1 && (index===2 ? running!==1 : index ? over || blue>1 : running!==1 || step>1))
                         onClicked: {
+                            if(index!==1) libraries=0;
                             if(index===3) root.probe(5);
                             else if(index!==2) root.probe(index ? 2 : running===1 ? 3 : 1);
                             else if(sure) { sure=0; root.probe(4) }
