@@ -110,7 +110,7 @@ extern "C" int ihu_main(void) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 1.0.3-beta, %u s after the radio",begun/1000);
+    ihu_log(L"[receiver] SensusCarPlay 1.0.4-beta, %u s after the radio",begun/1000);
     const bool old=boot::update();
     unsigned looked=begun;
     status.magic=Magic; status.run=begun; status.step=StepStart;

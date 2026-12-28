@@ -208,11 +208,15 @@ done:
 }
 // A call, the assistant or a short sound, while the radio holds its own back (lent.h)
 static unsigned silent=20000;
+// Until the car's Bluetooth has let go of the phone it may keep the output for voices. The answer can be missed: then it is not waited for longer
+enum : unsigned { LetGoMost=2500 };
+static bool letGo() { const unsigned l=area->letting; return !l || (int)(GetTickCount()-l)>=(int)LetGoMost; }
 static bool playLent() {
     static short samples[Buffers][Frames*2],mixed[Frames*2]; static Header header[Buffers];
     Sound &s=area->sound[0];
     const unsigned turn=turnSeen,kind=s.call ? lent::Phone : s.kind==2 ? lent::Speech : lent::Other;
     lendNew=false;
+    while(s.call && s.on && turnSeen==turn && !letGo()) { Sleep(20); look(); }
     if(!lent::start(kind)) return false;
     const unsigned second=named(s.call ? L"RG Output" : L"Compress Audio Output"),began=GetTickCount();
     unsigned d=named(s.call ? L"Voice Output" : L"RG Output"),heard=lent::answers,source=area->source;
@@ -379,6 +383,7 @@ static bool hear() {
     heardAt=call && (want24==8000 || want24==24000) ? want24 : 16000;
     const Format f={1,1,heardAt,heardAt*2,2,16,0}; const unsigned size=heardAt/50;
     // In a call the radio is asked first (lent.h); until then the phone gets silence.
+    while(call && !letGo() && area->micRate && turnSeen==turn) { Sleep(20); silence(20); }
     for(unsigned n=0;call && n<50 && lent::have!=lent::Phone && !(lent::looked && !lent::usable) && area->micRate && turnSeen==turn;n++) { Sleep(20); silence(20); }
     const Member want=how==First ? askMic : how!=Unasked ? askMicInfo : 0,give=how==First ? giveMic : how!=Unasked ? giveMicInfo : 0;
     if(want) { volatile int &mine=how==First ? micOurs : micInfoOurs; const int r=want(resources)&255; const bool got=wait(mine,300); ihu_log(L"[mic] nothing is heard; asked for the %s: %d, it is %s",how==First ? L"first" : L"second",r,got ? L"ours" : L"not ours"); }

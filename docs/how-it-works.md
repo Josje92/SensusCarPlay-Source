@@ -75,7 +75,7 @@ Then the app asks for it in two other ways. This is still open.
 
 Calls, and the assistant while the radio plays, use the way of the car's own CarPlay since 0.15.0 ([lent.h](../src/lent.h)): the car quiets its own
 sound until we say that it is over. The phone is told in the same words as well: sound that another source gets is borrowed for 30 seconds,
-then taken. In the car the radio accepted the request for a call, but its voice output took no sound. Once the driver has chosen the radio,
+then taken. At first the voice output took no sound in a call; that was solved in 0.21.0, see "Calls" below. Once the driver has chosen the radio,
 the car refuses us its media sound, so since 0.15.1 music goes the same way as short sounds. That is not tried yet.
 
 Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
@@ -112,7 +112,7 @@ list of apps, and the HMI is told `NotifyUpdateHomeScreenWidgetOne`. Any other b
 the "Voice Output" refused the format, took 48 kHz instead and then stopped after a second. The radio is asked for its sound (kind `0x11`), the microphone's driver is told of the
 call with `waveInMessage` (`0x6b` 2, `0x75` 1 for a wide band, `0x64` to begin with the removal of the echo), and both run at the phone's rate; afterwards `0x65`, `0x75` 0, `0x6b` 0.
 The iPhone says `disableBluetooth` at the start of each session. The radio's own CarPlay then sends the HMI the event `requestBTDeactive`, and `requestBTActive` when the phone has
-gone; so do we ([release.h](../src/release.h)). A mark in a file has the next start give Bluetooth back after a bad end.
+gone; so do we ([release.h](../src/release.h)). The HMI answers about a second later (function 10); since 1.0.4 a call waits for that, 2.5 seconds at most. A mark in a file has the next start give Bluetooth back after a bad end.
 
 ## 7. The car's own CarPlay
 

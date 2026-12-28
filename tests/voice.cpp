@@ -103,5 +103,9 @@ static void lentTest() {
     // Refused: the way we had before. And one that never ends is given back.
     grant=false; tell(6,0); Sleep(200); refuses=1; const int old=asks; open(0,2,24000,1); feed(0,700,500,8000); assert(asks>old && said_()=="1:12 0:12 1:11 0:11 1:12 "); end(); refuses=0; silent=1000;
     open(0,3,24000,1); feed(0,500,500,8000); Sleep(1700); assert(said_()=="1:12 0:12 1:11 0:11 1:12 1:14 0:14 " && said.find(L"nothing comes from the phone")!=said.npos); area->sound[0].on=0;
+    // A call while the car's Bluetooth still has the phone: it waits for the answer, but not for ever
+    { silent=20000; auto clear_=[&] { std::lock_guard<std::mutex> l(::m); lentTo.clear(); }; auto call_=[&] { open(0,2,24000,1); area->sound[0].call=1; __atomic_add_fetch(&area->sound[0].turn,1,__ATOMIC_RELEASE); };
+      Sleep(300); clear_(); area->letting=GetTickCount()|1; call_(); feed(0,800,500,8000); assert(said_().find("1:11")==std::string::npos); area->letting=0; feed(0,500,500,8000); assert(said_().find("1:11 ")!=std::string::npos); end();
+      clear_(); area->letting=GetTickCount()|1; call_(); feed(0,2000,500,8000); assert(said_().find("1:11")==std::string::npos); feed(0,1200,500,8000); assert(said_().find("1:11 ")!=std::string::npos); end(); area->letting=0; }
     area->micRate=0; Sleep(150); fwprintf(stdout,L"OK\n"); fflush(stdout); _Exit(0);
 }

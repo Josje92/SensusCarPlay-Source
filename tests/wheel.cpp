@@ -1,7 +1,7 @@
 // src/wheel.h and src/present.h against a pretended radio, which calls its own CarPlay as the real one does.
 #include <ihu/ihu.h>
 namespace quiet { static volatile int wanted,named; static volatile unsigned turn; }
-namespace shared { static struct { unsigned window,seen,wantFull; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
+namespace shared { static struct { unsigned window,seen,wantFull,letting; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"
 static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
@@ -42,6 +42,8 @@ int main() {
     list_[1+0x80/4]=3; name(0,"HMI"); name(1,"DIPOX"); name(2,"DIPO"); q[0]=0x10400; q[4]=2|7<<16; q[5]=0; q[6]=2;                   // an old button is there
     clock_+=4000; wheel::find(); assert(wheel::queue==q); look(); assert(p.empty());
     ask(2,{0,0}); ask(2,{0,2}); assert(p==V({4})); ask(2,{1,0}); ask(2,{1,1}); ask(2,{1,2}); assert(p==V({4,5})); ask(2,{2,0}); ask(2,{2,2}); assert(p==V({4,5,3}));
+    // The car's Bluetooth has let go: only the question counts, not an answer that looks like it
+    shared::area->letting=clock_|1; ask(6,{},10); assert(shared::area->letting); ask(10,{}); assert(!shared::area->letting && p==V({4,5,3}));
     // Quickly one after the other; other questions in between, whose answer looks like a button's number
     p.clear(); for(int i=0;i<3;i++) { ask(2,{0,0},-1,i&1); ask(2,{0,2},-1,i&1); } assert(p==V({4,4,4}));
     ask(6,{},2); ask(6,{},2,false); ask(0,{3}); ask(22,{1,2,3,4},17); ask(6,{},17); assert(p.size()==3);
@@ -93,8 +95,8 @@ int main() {
       chosen=clock_|1; run(4000,1); run(9000,2); assert(full==2 && !closed && !opened); opens=0; }
 
     // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
-    { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
-      gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked); assert(hear()=="tBT "); back(); assert(hear()=="");
+    { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone && shared::area->letting); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
+      gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked && !shared::area->letting); assert(hear()=="tBT "); back(); assert(hear()=="");
       assert(said.find("requestBTDeactive")<said.find("requestBTActive")); }
     // The lock is not to be had, or it is full: left alone
     free_=false; rings=0; tiles::step(true,true,true); assert(!rings && !events[2]); free_=true; events[2]=0x40000-8; tiles::play(tiles::Pauses); assert(!rings && events[2]==0x40000-8); events[2]=0;
