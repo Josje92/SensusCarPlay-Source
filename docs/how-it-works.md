@@ -78,6 +78,10 @@ sound until we say that it is over. The phone is told in the same words as well:
 then taken. In the car the radio accepted the request for a call, but its voice output took no sound. Once the driver has chosen the radio,
 the car refuses us its media sound, so since 0.15.1 music goes the same way as short sounds. That is not tried yet.
 
+Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
+CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
+the phone has gone. This has not been tried in the car yet. If the radio refuses twice, the way described above stays.
+
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
 To such an app the car's Qt also hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.

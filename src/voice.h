@@ -58,8 +58,9 @@ static bool apart() { const Sound &s=area->sound[0]; return busy && s.call && s.
 static bool wanted;                                       // the phone plays, and the car's sound was not taken away
 // Is this one for lent.h? A call always, everything else that is not music only when the car's sound is not ours:
 // the assistant over our music works without.
-// Music too once the car has refused us its sound: after the driver has chosen the radio it does so until it starts anew.
-static bool lendable() { const Sound &s=area->sound[0]; return lendNew && s.on && (s.kind!=1 || (refused && wanted)) && (s.call || !ours) && lent::ready(); }
+// Music too when the radio can be asked for CarPlay as its source (route.h), or once the car has refused us its sound:
+// after the driver has chosen the radio it does so until it starts anew.
+static bool lendable() { const Sound &s=area->sound[0]; return lendNew && s.on && (s.kind!=1 || ((refused || area->routed) && wanted)) && (s.call || !ours) && lent::ready(); }
 // Looks at what has come, before it is played
 static void scan() {
     Sound &s=area->sound[0];
@@ -215,7 +216,7 @@ static bool playLent() {
     const unsigned second=named(s.call ? L"RG Output" : L"Compress Audio Output"),began=GetTickCount();
     unsigned d=named(s.call ? L"Voice Output" : L"RG Output"),heard=lent::answers,source=area->source;
     if(d==~0u) d=device(4);
-    bool stuck=false;
+    bool stuck=false,arrived=(source&255)==0x5d;          // the radio's source is CarPlay
     const Format tries[]={{1,(WORD)s.channels,s.rate,s.rate*s.channels*2,(WORD)(s.channels*2),16,0},{1,2,48000,192000,4,16,0},{1,2,44100,176400,4,16,0}};
     HANDLE out=0; unsigned k=0,written=0; int e=1; bool good=true; unsigned c,rate,in,came,ended;
 next:
@@ -237,8 +238,10 @@ next:
         if(in!=s.in) { in=s.in; came=now; }
         if(!s.on) { if(!ended) ended=now|1; if(waiting(0)<2 || (int)(now-ended)>1000) break; }
         // The driver has chosen something else, the radio for example. The first second may still be our own doing.
-        if(s.kind==1 && source && area->source!=source) {
-            if(now-began<1000) source=area->source;
+        if(s.kind==1 && area->source!=source) {
+            const unsigned asked=__atomic_load_n(&area->asked,__ATOMIC_ACQUIRE);
+            if((area->source&255)==0x5d) { source=area->source; arrived=true; ihu_log(L"[lent] the car's source is CarPlay now"); }
+            else if(!source || (!arrived && (now-began<1000 || (asked && now-asked<4500)))) source=area->source;
             else { ihu_log(L"[lent] the car plays another source now"); wanted=false; __atomic_store_n(&area->taken,area->taken+1,__ATOMIC_RELEASE); break; }
         }
         if(heard!=lent::answers) { heard=lent::answers; ihu_log(L"[lent] the radio has something to say"); }

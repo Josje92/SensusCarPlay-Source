@@ -15,6 +15,7 @@ static unsigned begun;
 #include "export.h"
 #include "programs.h"
 #include "quiet.h"
+#include "route.h"
 #include "places.h"
 #include "call.h"
 using namespace check;
@@ -103,10 +104,10 @@ extern "C" int ihu_main(void) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 0.15.3");
+    ihu_log(L"[receiver] SensusCarPlay 0.16.0");
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
-    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=shared::area->source=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
+    else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=shared::area->source=shared::area->routed=shared::area->asked=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
     if(sock::four) ihu_log(L"[receiver] without a cable");
     if(status.problem) ;
     else if(!sock::start()) status.problem=1;
@@ -132,6 +133,7 @@ extern "C" int ihu_main(void) {
         }
         // On the cable the phone is looked for in Bonjour, without it among the guests of the hotspot.
         for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
+        HANDLE way=CreateThread(0,0,route::run,0,0,0);
         while(!shared::area->stop) {
             // A finger must not wait.
             session::step(status.now ? 10 : 100);
@@ -147,9 +149,12 @@ extern "C" int ihu_main(void) {
             shared::area->status=status;
         }
         ihu_log(L"[receiver] stopped by the app");
-        finder::stop=call::stop=over=1; quiet::over=1;
+        finder::stop=call::stop=over=1; route::over=1;
         session::finish();
         if(!dim::finished) dim::finished=1;
+        // The radio gets its source back while quiet.h still tells which one plays.
+        if(way) { for(unsigned t=GetTickCount();GetTickCount()-t<4000 && WaitForSingleObject(way,50);) shared::area->source=quiet::source; CloseHandle(way); }
+        quiet::over=1;
         // The display first: it is wiped before anything else goes.
         for(int i=3;i>=0;i--) if(thread[i]) { if(WaitForSingleObject(thread[i],8000)) ihu_log(L"[receiver] thread %d does not end",i); CloseHandle(thread[i]); }
         wall::close();

@@ -396,7 +396,8 @@ static void owner_() {
     if(sound_==Borrowed && t-borrowedAt>patience) { ihu_log(L"[events] the sound is taken from the phone: %u",change(Take)); sound_=Taken; }
 }
 // The phone plays music again: then it has the sound.
-static void music() { if(sound_!=Theirs) { ihu_log(L"[events] the phone has taken its sound itself"); sound_=Theirs; } }
+static volatile unsigned played;                         // how often music has begun (route.h)
+static void music() { ++played; if(sound_!=Theirs) { ihu_log(L"[events] the phone has taken its sound itself"); sound_=Theirs; } }
 // A button of the car, as the second device in info() describes it: its number, then none. After another source had
 // the car's sound, the phone gets it back first, and then a play that is not a pause.
 static void buttons() {
