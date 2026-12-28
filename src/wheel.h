@@ -7,6 +7,8 @@
 //   2: a button: 0 next, 1 previous, 2 play or pause, 5 the assistant; then 0 down, 1 held, 2 up
 //   17: CarPlay was chosen in the list on the driver display.   13: its icon was touched
 // Afterwards a function without an answer leaves its question there with nothing "written"; an answer is always "written".
+// A question is there for less than a millisecond, and the next one may follow at once: so it is looked for often, before
+// anything else, and one look has to do. Still an end or a beginning may be missed: each alone is a press as well.
 namespace wheel {
 enum : unsigned { Key=2, Icon=13, Chosen=17, Nothing=~0u };
 struct Call { unsigned function,kind,press; };
@@ -14,8 +16,12 @@ static HANDLE (*create)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*); static v
 static const volatile unsigned *list,*queue;
 static int at=-1;
 static volatile unsigned over;
-static unsigned lookAt,held=Nothing,told,asks,askedLast=Nothing;
-static Call before={Nothing,0,0},last={Nothing,0,0};
+static unsigned lookAt,held=Nothing,heldAt,told,asks,askedLast=Nothing;
+static Call last={Nothing,0,0};
+enum : int { Before=150 };                                // ahead of the ordinary threads (251)
+enum : unsigned { Tap=600 };                               // ms: an end that comes later belongs to a press whose beginning was missed
+// The upper half of a question names the program that is asked. An answer has none, and may look like a button else.
+static Call read() { const unsigned f=queue[4]; return {f>>16 ? f&0xffff : 0xffffu,queue[5],queue[6]}; }
 static bool same(const Call &a,const Call &b) { return a.function==b.function && a.kind==b.kind && a.press==b.press; }
 // Only a memory that is there already
 static const volatile unsigned *memory(const wchar_t *name) {
@@ -42,8 +48,8 @@ static void find() {
     wsprintfW(name,L"UI_FUNCDB_QUEUE_FUNCTION_%02d",found);
     const volatile unsigned *q=memory(name);
     if(!q || q[0]<0x200) return;
-    queue=q; at=found; before.function=last.function=Nothing;
-    last={q[4]&0xffff,q[5],q[6]};                         // what was asked before we came is not for us
+    queue=q; at=found;
+    last=read();                         // what was asked before we came is not for us
     ihu_log(L"[wheel] what the radio tells its own CarPlay can be read along, number %d",found);
 }
 static void button(unsigned kind,unsigned press) {
@@ -51,27 +57,31 @@ static void button(unsigned kind,unsigned press) {
     const unsigned key=kind==0 ? 4 : kind==1 ? 5 : kind==2 ? 3 : 0;
     if(told++<100) ihu_log(L"[wheel] button %u, %s",kind,press==0 ? L"down" : press==1 ? L"held" : L"up");
     if(!key || press>2) return;
-    const bool now=press==0 || (press==2 && held!=kind);  // should the beginning have been missed
-    held=press==2 ? Nothing : kind;
+    const unsigned t=GetTickCount();
+    // The end of the press that was told already? While it is held that is said again and again.
+    const bool same=held==kind && t-heldAt<Tap;
+    if(press==1) { if(held==kind) heldAt=t; return; }
+    const bool now=press==0 || !same;
+    held=press==2 ? Nothing : kind; heldAt=t;
     if(now) shared::press(key);
 }
 static void step() {
     if(!queue) return;
-    const unsigned written=queue[1];
-    const Call c={queue[4]&0xffff,queue[5],queue[6]};
-    const Call d={queue[4]&0xffff,queue[5],queue[6]};
+    unsigned written=queue[1];
+    // A button's question that is just being written: its values follow at once
+    for(int i=0;i<500 && queue[3]!=4 && (written==4 || written==8) && (queue[4]&0xffff)==Key;i++) written=queue[1];
+    const Call c=read();
     // For the report: what the HMI wants to know of CarPlay
     if((queue[3]==1 || queue[3]==2) && written && c.function!=askedLast && c.function<64 && asks<80) { ++asks; askedLast=c.function; ihu_log(L"[wheel] the radio asks its own CarPlay, function %u: %x %x",c.function,c.kind,c.press); }
-    // While it is asked a button has all its three words; afterwards nothing is written. That has to be so two times:
-    // for an instant it is also so when the next question begins.
-    const bool asked=written==12 && c.function==Key,after=written==0 && same(c,before);
-    before=written==0 ? c : Call{Nothing,0,0};
-    if(queue[1]!=written || !same(c,d)) { before.function=Nothing; return; }
+    // While it is asked a button has all its three words; afterwards nothing is written.
+    const bool asked=written==12 && c.function==Key,after=written==0;
     if(written && !asked) last.function=Nothing;          // something else was asked in between
     if(!asked && !after) return;
     Call now=c;
     if(c.function!=Key) now.kind=now.press=0;             // the rest is left from others
     if(same(now,last)) return;
+    // It has to stay so for a moment: for an instant it is also so when the next question begins.
+    for(int i=0;i<200;i++) if(queue[1]!=written || !same(read(),c)) return;
     last=now;
     if(c.function==Key) button(c.kind,c.press);
     else if(c.function==Chosen || c.function==Icon) {
@@ -83,11 +93,13 @@ static DWORD run(void*) {
     HANDLE c=LoadLibraryW(L"coredll.dll");
     *(void**)&create=(void*)GetProcAddressW(c,L"CreateFileMappingW"); *(void**)&map=(void*)GetProcAddressW(c,L"MapViewOfFile");
     if(!create || !map) return 1;
+    auto set=(BOOL(*)(HANDLE,int))GetProcAddressW(c,L"CeSetThreadPriority");
+    if(set) set((HANDLE)(size_t)0x41,Before);             // 0x41: this thread. It does next to nothing each time
     while(!over) {
         find();
         // Without a phone there is nobody to tell; what is asked then is passed over.
-        if(quiet::wanted) { step(); Sleep(2); }
-        else { if(queue) last={queue[4]&0xffff,queue[5],queue[6]}; if(last.function!=Key) last.kind=last.press=0; before.function=held=Nothing; Sleep(100); }
+        if(quiet::wanted) { step(); Sleep(1); }
+        else { if(queue) last=read(); if(last.function!=Key) last.kind=last.press=0; held=Nothing; Sleep(100); }
     }
     return 0;
 }

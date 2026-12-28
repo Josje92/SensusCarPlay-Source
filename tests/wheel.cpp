@@ -16,7 +16,7 @@ static void *c_map(HANDLE h,DWORD how,DWORD,DWORD,DWORD) { if(h==(HANDLE)4) { as
 static void *instance_; static bool named; static std::string told; static bool has=true;
 static void *i_get() { return instance_; } static void *i_make(void *p) { assert(p==present::face); return instance_=p; } static void *i_text(void *p,const wchar_t *s) { assert(p==present::name && std::wstring(s)==L"CarPlay"); named=true; return p; }
 static int i_tell(unsigned app,const void *n,int on) { assert(app==12 && n==present::name && named); told+=on?'1':'0'; return 0; }
-void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"CreateFileMappingW") return (void*)c_make; if(s==L"MapViewOfFile") return (void*)c_map; if(!has) return 0;
+void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"CreateFileMappingW") return (void*)c_make; if(s==L"MapViewOfFile") return (void*)c_map; if(s==L"CeSetThreadPriority") return (void*)+[](HANDLE h,int n) { assert(h==(HANDLE)0x41 && n==150); return 1; }; if(!has) return 0;
     if(!s.find(L"?GetInstance@")) return (void*)i_get; if(!s.find(L"??_FIPI")) return (void*)i_make; if(!s.find(L"??0NProc")) return (void*)+[](void *p) { return p; };
     if(!s.find(L"?Create@NProcSync")) return (void*)+[](void*,const wchar_t *n) { assert(std::wstring(n)==L"UI_FUNCDB_QUEUE_SYNC_EVENT"); return 1; }; if(!s.find(L"?Create@NProcWait")) return (void*)+[](void*,const wchar_t *n,int k) { assert(std::wstring(n)==L"UI_FUNCDB_CLIENT_EVENTWAIT_NAME" && !k); return 1; };
     if(!s.find(L"?SynchronizeStart@")) return (void*)+[](const void*,unsigned ms) { assert(ms==500); locks+=free_; return (int)free_; }; if(!s.find(L"?SynchronizeEnd@")) return (void*)+[](const void*) { if(free_) --locks; }; if(!s.find(L"?Notify@NProcWait")) return (void*)+[](const void*) { assert(!locks); ++rings; };
@@ -36,12 +36,18 @@ int main() {
     using V=std::vector<unsigned>; V &p=shared::pressed;
     wheel::create=c_make; wheel::map=c_map;
     wheel::find(); assert(!wheel::queue); wheel::step(); there=true; wheel::find(); assert(!wheel::queue);      // not yet; and not looked for all the time
-    list_[1+0x80/4]=3; name(0,"HMI"); name(1,"DIPOX"); name(2,"DIPO"); q[0]=0x10400; q[4]=2; q[5]=0; q[6]=2;                   // an old button is there
+    list_[1+0x80/4]=3; name(0,"HMI"); name(1,"DIPOX"); name(2,"DIPO"); q[0]=0x10400; q[4]=2|7<<16; q[5]=0; q[6]=2;                   // an old button is there
     clock_+=4000; wheel::find(); assert(wheel::queue==q); look(); assert(p.empty());
     ask(2,{0,0}); ask(2,{0,2}); assert(p==V({4})); ask(2,{1,0}); ask(2,{1,1}); ask(2,{1,2}); assert(p==V({4,5})); ask(2,{2,0}); ask(2,{2,2}); assert(p==V({4,5,3}));
     // Quickly one after the other; other questions in between, whose answer looks like a button's number
     p.clear(); for(int i=0;i<3;i++) { ask(2,{0,0},-1,i&1); ask(2,{0,2},-1,i&1); } assert(p==V({4,4,4}));
     ask(6,{},2); ask(6,{},2,false); ask(0,{3}); ask(22,{1,2,3,4},17); ask(6,{},17); assert(p.size()==3);
+    // As in the car (logi33): an end was missed, and seconds later the beginning of the next press. Neither may be lost
+    p.clear(); ask(2,{0,0}); clock_+=5000; ask(6,{},2); ask(2,{0,2}); assert(p==V({4,4})); clock_+=5000; ask(2,{0,2}); assert(p.size()==3);
+    // One press with both its ends, the finger off after 300 ms; a long one, of which the radio tells; two beginnings
+    p.clear(); ask(2,{1,0}); clock_+=300; ask(2,{1,2}); assert(p==V({5})); ask(2,{1,0}); for(int i=0;i<8;i++) { clock_+=400; ask(2,{1,1}); } clock_+=400; ask(2,{1,2}); assert(p.size()==2); ask(2,{1,0}); ask(6,{},2); clock_+=900; ask(2,{1,0}); assert(p.size()==4); ask(2,{1,2}); assert(p.size()==4);
+    // Seen in one look only: while it is asked, or just afterwards, before the next question
+    p.clear(); clock_+=5000; q[3]=1; q[2]=0; q[4]=2|7<<16; q[5]=0; q[6]=0; q[1]=12; look(1); assert(p==V({4})); q[4]=0x8004|7<<16; q[5]=9; q[1]=8; look(1); q[1]=0; look(1); clock_+=5000; q[4]=2|7<<16; q[5]=1; q[6]=0; look(1); assert(p==V({4,5})); q[6]=2; look(1); p.clear(); p.resize(3);
     // The beginning was missed; the assistant and anything unknown are not for us
     ask(2,{1,2}); assert(p.back()==5 && p.size()==4); ask(2,{5,0}); ask(2,{5,2}); ask(2,{9,0}); ask(2,{0,7}); assert(p.size()==4);
     // Chosen in the driver's list: play. Two times, with something in between
@@ -49,7 +55,7 @@ int main() {
     // It begins anew, with another number; what is not a queue is left alone
     list_[1+0x80/4]=4; name(3,"DIPO"); clock_+=4000; wheel::find(); assert(wheel::queue==q); assert(said.find("button 0, down")!=said.npos);
     // The whole thread: a button without a phone is passed over
-    p.clear(); quiet::wanted=0; tick=[] { static int n; ++n; if(n==3) { q[1]=0; q[4]=2; q[5]=0; q[6]=0; } if(n==6) quiet::wanted=1; if(n==20) { q[4]=2; q[5]=2; q[6]=0; } if(n==40) wheel::over=1; }; wheel::run(0); assert(p==V({3}));
+    p.clear(); quiet::wanted=0; tick=[] { static int n; ++n; if(n==3) { q[1]=0; q[4]=2|7<<16; q[5]=0; q[6]=0; } if(n==6) quiet::wanted=1; if(n==20) { q[4]=2|7<<16; q[5]=2; q[6]=0; } if(n==40) wheel::over=1; }; wheel::run(0); assert(p==V({3}));
     // The radio is told once, a short break is no news, and at the end it is taken back
     static unsigned from; from=clock_; tick=[] { const unsigned t=clock_-from; present::wanted=(t>500 && t<3000) || (t>4000 && t<9000) || (t>20000); if(t>30000) present::over=1; if(t==3900) assert(told=="1"); if(t==13000) assert(told=="10"); };
     assert(!present::run(0) && told=="1010");
