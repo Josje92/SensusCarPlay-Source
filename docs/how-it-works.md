@@ -76,11 +76,16 @@ Then the app asks for it in two other ways. This is still open.
 Calls, and the assistant while the radio plays, use the way of the car's own CarPlay since 0.15.0 ([lent.h](../src/lent.h)): the car quiets its own
 sound until we say that it is over. The phone is told in the same words as well: sound that another source gets is borrowed for 30 seconds,
 then taken. At first the voice output took no sound in a call; that was solved in 0.21.0, see "Calls" below. Once the driver has chosen the radio,
-the car refuses us its media sound, so since 0.15.1 music goes the same way as short sounds. That is not tried yet.
+the car refuses us its media sound, so since 0.15.1 music went the same way as short sounds. In the car that works, but the music sounds poor.
 
 Since 0.16.0 the app also asks the radio to make CarPlay its source while the phone plays music (`src/route.h`), with the message that the radio's own
 CarPlay sends for it. Then choosing the radio is a change of source, and the phone is told to stop. The source that played before is asked for again when
-the phone has gone. In the car this works, within 0.2 seconds. If the radio refuses twice, the way described above stays.
+the phone has gone. In the car this works, within 0.2 to 0.6 seconds. If the radio refuses twice, the way described above stays.
+
+The radio's own CarPlay plays music on the output "Compress Audio Output" and only short sounds on "RG Output", the one for directions, and for music it asks for nothing but the
+source. Until 1.0.6 our music went to "RG Output" even while CarPlay was the source. Since 1.0.7 the app waits up to 2 seconds for the source and then plays on
+"Compress Audio Output" at the phone's rate, without asking for the sound of short ones. If CarPlay does not become the source, or that output does not open or takes nothing, music goes the
+old way. "Music output" in the tab Test chooses the old way by hand (the file `data\music-old`). Not tried in the car yet: the radio could keep that output silent, which the app would not notice.
 
 While CarPlay is the source, the radio hands the buttons for next, previous and play only to its own CarPlay; to the app comes no key at all (seen in the
 car with 0.16.0). Since 0.17.0 they are read along where the radio's programs call each other (`src/wheel.h`). The radio's own CarPlay also tells
@@ -104,7 +109,7 @@ registered for media sound (`AudioPriority = 0`) in the place for other apps (`C
 To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
 In the car (0.21.1) the radio never told its CarPlay so for that tile, and it did not end our window either: it only hid it. So since 1.0.1 a window that is hidden after
-the choice is asked to come on the whole screen; ending and opening it anew (1.0.1, 1.0.2) left it hidden and silent, so since 1.0.3 it is left alone, and never ended. Opened by us, it can stay behind the radio's own empty CarPlay, as the HMI does not know of it (logi39). So since 1.0.6 the HMI is first told `NotifyUpdateHomeScreenWidgetAll`: it reads its notes of all four tiles anew and opens the app of the fourth, which is ours. Only if no window comes within 4 seconds do we open it. Not tried in the car yet. The HMI also keeps a note of the app in each tile
+the choice is asked to come on the whole screen; ending and opening it anew (1.0.1, 1.0.2) left it hidden and silent, so since 1.0.3 it is left alone, and never ended. Opened by us, it can stay behind the radio's own empty CarPlay, as the HMI does not know of it (logi39). So since 1.0.6 the HMI is first told `NotifyUpdateHomeScreenWidgetAll`: it reads its notes of all four tiles anew and opens the app of the fourth, which is ours. Only if no window comes within 4 seconds do we open it. In the car the window came back after 1.5 seconds, but the media tile stayed at "Loading" from then on, whatever played (logi40): the HMI resets that tile and starts nothing that would end it. So since 1.0.7 `NotifyUpdateHomeScreenWidgetOne` with 1 follows 1.5 seconds later, with which the HMI also loads the radio's screen into it. And when our window was off the screen already before the choice, nothing is sent at all: our tile is still good then, and reading it anew left it at "Loading", too. Both not tried in the car yet. The HMI also keeps a note of the app in each tile
 ([fourth.h](../src/fourth.h)). Once our window is seen, the note of the fourth tile is put back to our app's number, which is learnt when the app was opened from the
 list of apps, and the HMI is told `NotifyUpdateHomeScreenWidgetOne`. Any other build of the HMI is left alone. Not tried in the car yet.
 
@@ -127,7 +132,7 @@ code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a ove
 
 ## 8. Start with the car
 
-[boot.h](../src/boot.h), [service.h](../src/service.h), [reopen.h](../src/reopen.h). **Since 1.0.5, not tried in a car yet.**
+[boot.h](../src/boot.h), [service.h](../src/service.h), [reopen.h](../src/reopen.h). **Since 1.0.5; it works in the car (seen with 1.0.6).**
 
 The radio starts a program by itself, about a minute after it was switched on or before it opens the app, if the app's manifest names it as `ServiceProcessName1`.
 Ours names the receiver, in a line that is a comment as shipped; the switch in the settings changes its first letter in place. The radio reads that at its next start.
