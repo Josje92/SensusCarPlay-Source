@@ -53,8 +53,24 @@ static void enter(unsigned window,bool seen) {
     // Gone: from here on as after a choice
     closing=0; door=0; chosen=(t-Settled)|1;
 }
+// "Start with the car", and a phone has come: CarPlay comes on the whole screen, as the radio's own one has the HMI bring it up
+// (IPI_HMIManager::RequestStartUpCarPlayEvent). Without a window ours is opened. With one it is asked to come forward itself,
+// and only if that does not help it is ended and opened anew.
+enum : unsigned { Showing=3000 };
+static volatile unsigned arrived;                         // receiver.cpp
+static unsigned full,fullAt;                              // how often the window was asked; when
+static void arrive(unsigned window,bool seen) {
+    if(!arrived || began || chosen || door) return;
+    const unsigned t=GetTickCount();
+    if(!window || (int)(t-window)>=(int)Silent) { ihu_log(L"[reopen] the phone has come"); arrived=fullAt=0; chosen=(t-Settled)|1; return; }
+    if(!fullAt) { fullAt=t|1; ++full; return; }
+    if((int)(t-fullAt)<(int)Showing) return;
+    arrived=fullAt=0;
+    if(!seen) { ihu_log(L"[reopen] our window did not come forward"); door=(t-Door)|1; }
+}
 // window: the last sign of the app's window; seen: it is on the screen. True once when the tiles are to be told again
 static bool step(unsigned window,bool seen) {
+    arrive(window,seen);
     enter(window,seen);
     const unsigned t=GetTickCount(),c=chosen;
     if(c && c!=began) { began=c; asked=tries=0; again=(c+3000)|1; }

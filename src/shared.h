@@ -17,6 +17,7 @@ struct Area {
     unsigned routed,asked;                               // route.h: the radio can be asked for CarPlay as its source; when it was, 0 never
     unsigned window;                                     // the last sign of the app's window: the radio may close it (reopen.h)
     unsigned seen;                                       // it is on the screen
+    unsigned wantFull;                                   // goes up when the window shall come on the whole screen (reopen.h)
     unsigned calls;                                      // that went to another output (voice.h)
     struct { unsigned stop,step,error,beat,done,hotspot,devices,knocks,tries,way,far; } blue; // CarPlay without a cable (bluetooth.h, hotspot.h)
     // on: the app wants it without a cable. The rest is what the phone is told of the receiver; known: it is there
@@ -32,7 +33,7 @@ static bool open() {
     auto create=lib ? (HANDLE(*)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*))GetProcAddressW(lib,L"CreateFileMappingW") : 0;
     auto map=lib ? (void*(*)(HANDLE,DWORD,DWORD,DWORD,DWORD))GetProcAddressW(lib,L"MapViewOfFile") : 0;
     if(!create || !map) return false;
-    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea19");
+    HANDLE h=create(INVALID_HANDLE_VALUE,0,4,0,sizeof(Area),L"SensusCarPlayArea20");
     if(h && h!=INVALID_HANDLE_VALUE) area=(Area*)map(h,6,0,0,sizeof(Area));
     if(!area) ihu_log(L"[shared] no memory, error %u",GetLastError());
     return area!=0;

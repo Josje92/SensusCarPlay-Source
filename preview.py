@@ -61,6 +61,18 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
                 told = [((c & 1023), c >> 10 & 1023, c >> 20) for c in calls]
                 assert told[0] == (100, 200, 17) and told[-1] == (300, 500, 16) and (300, 500, 19) in told, told
                 continue
+            # The first screen: one button, and the settings while no phone is connected
+            press('connect'); assert calls == {'start': [1], 'plug': [3], 'call': [3], 'good': [1], 'bad': [1]}[name], (name, calls)
+            words = find(root, 'words'); assert words.property('text') and words.y()+words.height() < 800, name
+            assert not find(root, 'button0').isVisible() and not find(root, 'switch').isVisible() and find(root, 'gear').isVisible()
+            press('gear'); assert root.property('page') == 1 and find(root, 'switch').isVisible() and not find(root, 'connect').isVisible()
+            for on, bad in ((0, 0), (1, 0), (0, 1)):
+                root.setProperty('autoStart', on); root.setProperty('autoFailed', bad); QTest.qWait(20)
+                calls.clear(); press('switch'); assert calls == [8 if on else 7], calls
+                if name == 'start': view.grabWindow().save(str(base/f'out/settings-{on}{bad}.png'))
+            root.setProperty('autoFailed', 0)
+            press('tab1'); assert root.property('page') == 2; press('tab0'); assert root.property('page') == 1; press('tab1'); QTest.qWait(20)
+            view.grabWindow().save(str(base/f'out/{name}-test.png')); calls.clear()
             press('button0'); press('button1')
             assert calls == {'start': [1], 'plug': [3], 'call': [3], 'good': [1, 2], 'bad': [1, 2]}[name], (name, calls)
             calls.clear(); press('button2'); first = list(calls); view.grabWindow().save(str(base/f'out/{name}-sure.png'))
@@ -89,6 +101,9 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
             for i in range(9):
                 row = find(root, f'row{i}')
                 assert row.property('text') and row.width() < 470, (name, i, row.property('text'), row.width())
+            press('gear'); assert root.property('page') == 0 and find(root, 'connect').isVisible()
+            # The phone comes while the settings are open: afterwards the first screen is there
+            press('gear'); root.setProperty('now', 1); QTest.qWait(20); assert root.property('page') == 0 and find(root, 'gear').isVisible() == bool(state.get('mainError')); root.setProperty('now', state.get('now', 0))
 view.grabWindow().save(str(base/'out/live-tile.png'))
 asked = []
 root.wantsFullScreen.connect(lambda: asked.append(1))

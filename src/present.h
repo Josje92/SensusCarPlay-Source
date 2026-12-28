@@ -39,12 +39,13 @@ static DWORD run(void*) {
             if(!ready && !(ready=library())) return 1;
             if(!on) tell(1);
             if(reopen::step(shared::area->window,shared::area->seen!=0)) tiles::media=tiles::Unknown;      // the HMI was busy with its tiles
+            shared::area->wantFull=reopen::full;
             tiles::step(true,source!=0,music!=0);
             release::step(true);
         } else if(on) {
             // A short break in the connection is not news.
             if(!gone) gone=GetTickCount()|1;
-            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; }
+            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; reopen::arrived=reopen::fullAt=0; }
         }
     }
     release::back();

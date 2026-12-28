@@ -114,7 +114,23 @@ It waits in vain for the phone and shows "Apple CarPlay connection error" after 
 such errors, which it uses itself when it starts anew. We set this byte while a phone is with us, and clear it afterwards. Before that, the
 code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a over 32-bit words). Any other program is left alone.
 
-## 8. Without a cable
+## 8. Start with the car
+
+[boot.h](../src/boot.h), [reopen.h](../src/reopen.h)
+
+The radio starts a program by itself, about a minute after it was switched on, if an app's manifest names it as `ServiceProcessName1`. Ours names the
+receiver, in a line that is a comment as shipped; the switch in the settings changes its first letter in place. The receiver then waits
+for the phone without a window. Two starts that end badly within 30 seconds make the next one go without it. **It is not known yet
+whether the radio reads a manifest changed like that at its next start.** There is a second way: an app that was in the fourth tile is opened by
+the radio after some 70 seconds (seen in every report), and begins to listen then if the switch is on.
+
+The car's own CarPlay has the HMI bring it up when a phone comes (`IPI_HMIManager::RequestStartUpCarPlayEvent`). We ask QtArbiter to open our app,
+or the app that runs to come on the whole screen; if it stays unseen for three seconds it is ended and opened anew.
+
+What the radio does not give yet just after its start, Bonjour and the firewall, is asked for again. The receiver ends when Homebrew has an update
+of the app ready, but not while CarPlay is on.
+
+## 9. Without a cable
 
 [bluetooth.h](../src/bluetooth.h), [hotspot.h](../src/hotspot.h), [places.h](../src/places.h)
 
