@@ -6,8 +6,8 @@ with its route information on the driver display, at the same time.
 It does not enlarge or copy the car's CarPlay. It is a second receiver that runs next to the car's own one, pairs with the iPhone itself
 and asks it for two screens:
 
-* **Centre screen:** 748 × 856 pixels instead of the car's 748 × 480, with touch. In the tile on the home screen the picture is live, and a
-  tap opens the full screen.
+* **Centre screen:** 748 × 856 pixels instead of the car's 748 × 480, with touch. The tile on the home screen shows the state of the
+  connection and a button for the full screen.
 * **Driver display:** a map of its own, 640 × 480, without flicker. It stays there when the centre screen shows something else. The phone
   decides what it draws: Apple Maps and Google Maps both bring the map with the route information.
 * **Sound:** music and Siri over the car's loudspeakers, with the car's microphone.
@@ -45,7 +45,7 @@ repository is the source code. [How it works](docs/how-it-works.md) tells what w
 | ChatGPT and other voice apps | changed in 0.7.1, not confirmed |
 | Wireless CarPlay | being tried. Seen in the car: an iPhone opens our Bluetooth service, accepts who we are and the proof of the car's chip, asks for the Wi-Fi and offers CarPlay. It never reached the receiver, also with the right address (0.11.1). 0.14.0 looks for the phone in the hotspot and asks it to connect, not tried yet |
 | Sound after the phone is connected again | works |
-| **Start with the car**, CarPlay opens by itself when the iPhone comes | new in 1.0.0, not tried in the car yet |
+| Start with the car | not possible yet: see [boot.h](src/boot.h) |
 | Play, next and previous buttons of the car | work in the car, with 0.17.0 also while CarPlay is the source |
 | Other cars and IHU versions | not tried |
 
@@ -57,9 +57,7 @@ Calls and the place of the map were confirmed in the car with 0.21.0. The Blueto
 2. Unlock the iPhone, plug it in with a cable and allow CarPlay.
 3. To end it, tap **Stop** and plug the iPhone in again: the car's own CarPlay is back. If not, restart the head unit.
 
-The gear at the top right, there while no iPhone is connected, opens the settings. With **Start with the car** on, the receiver gets ready by
-itself about a minute after the start of the car, and CarPlay opens on the whole screen as soon as the iPhone comes. An iPhone that the car's own CarPlay
-has already taken has to be plugged in again. The switch changes one letter in this app's own manifest ([boot.h](src/boot.h)).
+The gear at the top right, there while no iPhone is connected, opens the settings.
 
 The tab **Test** shows how far the connection came. **Save to USB** writes the report (`odbiornik.txt`, Polish for "receiver") to a stick. **Clear data** deletes everything the app has
 stored, also the keys of paired phones.
@@ -120,8 +118,9 @@ does the right thing with those, not that a car behaves like them.
 | `src/hotspot.h`, `places.h` | the car's hotspot, and our addresses in it |
 | `src/call.h`, `dns.h` | looks for the phone in the hotspot and asks it to connect |
 | `src/full.h` | asks the car for the whole screen |
-| `src/boot.h` | the start with the car |
+| `src/boot.h` | makes room for an update of the app |
 | `src/reopen.h` | has the radio open the app's window |
+| `src/fourth.h` | gives the fourth tile back to the app |
 | `src/shared.h` | the memory the two share |
 | `tests/` | the pretended phone and radio |
 | `host/`, `ihu/`, `tools/` | what is needed to build for the head unit |
@@ -130,7 +129,7 @@ does the right thing with those, not that a car behaves like them.
 
 * **Voice apps** such as ChatGPT: see whether the change of 0.7.1 is enough.
 * **Wireless CarPlay.** Does the car's hotspot let the radio through to the phone, and the phone back to the radio, with the car's own SIM card?
-* **Start with the car:** does the radio read a manifest changed in place at its next start? And taking over an iPhone that was plugged in before.
+* **Start with the car.** A service has to report through the radio's Qt, or the app never opens (1.0.0). And taking over an iPhone that was plugged in before.
 * **Steering wheel buttons:** see which of them the car hands to the app. The **reversing camera** and **night mode**.
 * **Other head units.** Tell us your IHU version and the checksum from the line "the radio's CarPlay is another one". Please do not upload files
   of the car.

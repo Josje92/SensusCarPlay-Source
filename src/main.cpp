@@ -74,7 +74,7 @@ static void describe(bool collapsed)
 }
 
 // ---- the middle screen's way into the decoder
-static hw::Counter watching;                             // the app is on the screen, whole or in its tile, and a session is on
+static hw::Counter watching;                             // the app has the whole screen, and a session is on
 alignas(8) static unsigned char work[projection::LiveInput::Room+projection::Queue::Capacity];
 static projection::LiveInput input(work);
 static bool resumed=true;
@@ -186,30 +186,27 @@ public:
     set("hotspot",(int)b.hotspot); set("knocks",(int)b.knocks); set("far",(int)b.far);
     set("blueStep",(int)b.step); set("blueError",(int)b.error); set("blue",blue);
   }
-  // The picture of the middle screen: on as long as there is somebody to see it.
+  // The picture of the middle screen: on the whole screen only. It is drawn over everything, also over the tile's button.
   void watch() {
-    const bool on=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const bool on=shared::area && running==1 && shown && last.state==FULL && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     if(on!=(watching.get()!=0)) { watching.put(on); hw::motion.takes.put(on); set("playing",on); if(!on) view->as<QQuickWindow>()->update(); ihu_log(on ? L"[host] CarPlay on the screen" : L"[host] CarPlay off the screen, %u pictures drawn",hw::motion.drawn.get()); }
     if(on && hw::motion.ready.get()) view->as<QQuickWindow>()->update();
     const int bad=(int)(hw::broken.get() ? hw::broken.get() : hw::ended.get()&0xffff);
     if(bad!=mainError) { mainError=bad; set("mainError",bad); }
   }
   int mainError=0;
-  // "Start with the car": the radio opens an app that was in the fourth tile by itself, and it listens then. A receiver
-  // that works already is seen within a second.
-  DWORD autoAt=0; unsigned fullSeen=0; DWORD fullAgain=0;
+  // CarPlay shall be seen: it was chosen on the driver display (reopen.h), or a phone has come
+  unsigned fullSeen=0; DWORD fullAgain=0; bool phone=false;
   void automatic() {
     const DWORD now=GetTickCount();
-    if(autoAt && (int)(now-autoAt)>=0) {
-      autoAt=0;
-      if(!running && blue!=1) { ihu_log(L"[host] start with the car: listening for the phone"); onProbe(1); }
-    }
-    // The phone has come, and CarPlay shall be seen
     if(!shared::area) return;
+    const bool with=running==1 && shared::area->status.now;
+    if(with && !phone) whole.came(now);
+    phone=with;
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
-      ihu_log(L"[host] the phone has come, state %u",last.state);
+      ihu_log(L"[host] CarPlay shall come forward, state %u",last.state);
       if(last.state==TILE) whole.touched(now); else if(last.state!=FULL) { askFull(); fullAgain=(now+1200)|1; }
     }
     if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
@@ -219,14 +216,6 @@ public:
     if(what>=0x1000000) { if(shared::area && watching.get()) shared::touch((unsigned)what&0xffffff); return; }
     if(libraries::state==libraries::Working) return;
     if(what==6) { if(running!=1 && blue!=1) { libraries::start(g_base); showLibraries(); } return; }
-    if(what==7 || what==8) {
-      const bool done=boot::set(g_base,g_dir,what==7),now=boot::wanted(g_base);
-      ihu_log(L"[host] start with the car: %s%s",now ? L"on" : L"off",done ? L"" : L", it could not be changed");
-      set("autoStart",now); set("autoFailed",!done);
-      if(what==8) autoAt=0;
-      else if(done && running!=1 && blue!=1) onProbe(1);  // from now on, not only from the next start
-      return;
-    }
     if(what==2) { set("exported",(int)stick::run(g_base)); return; }
     if(what==3) { if(shared::area) shared::area->stop=1; return; }
     if(what==5) {
@@ -258,8 +247,7 @@ public:
     seen=check::Status{};
     publish();
     wsprintfW(path,L"%sSensusCarPlayReceiver.exe",g_dir);
-    static wchar_t word[]=L"by-app";                      // else it takes itself for started by the radio
-    if(!ihu_spawn(path,word)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
+    if(!ihu_spawn(path,0)) { ihu_log(L"[host] the receiver did not start, error %u",GetLastError()); state(4); return; }
     changedAt=GetTickCount();
     state(1);
     if(!air) return;
@@ -274,10 +262,7 @@ public:
     if(shared::open()) { startDecoder(); voice::begin(); }
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
-    const bool boots=boot::wanted(g_base);
-    set("autoStart",boots);
-    boot::manifest(g_dir,boots);                         // an update brings a new one, with the line asleep
-    if(boots) autoAt=(GetTickCount()+2500)|1;
+    boot::clean(g_base);
     if(!sysui) return;
     look();
     settle=SETTLE;
@@ -345,9 +330,7 @@ private:
         set("placeHeight", place.h);
         set("banner", banner);
         set("full", l.state == FULL);
-        // In the tile the whole picture stands in the middle, smaller.
-        const int wide = l.state == FULL || place.h*748/856 > place.w ? place.w : place.h*748/856;
-        hw::where = hw::Rect{ place.x+(place.w-wide)/2, SCREEN_H-place.y-place.h, wide, place.h };
+        hw::where = hw::Rect{ place.x, SCREEN_H-place.y-place.h, place.w, place.h };
       }
     }
     if (visible == shown) return;

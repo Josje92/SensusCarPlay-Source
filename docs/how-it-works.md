@@ -100,6 +100,11 @@ The car gives its sound to one program at a time. Seen in the car: it was given 
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
 To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
+In the car (0.21.1) the radio never told its CarPlay so for that tile, and it did not end our window either: it only hid it. So since 1.0.1 a window that is hidden after
+the choice is asked to come on the whole screen, and if that does not help within 1.2 seconds it is ended and opened anew. The HMI also keeps a note of the app in each tile
+([fourth.h](../src/fourth.h)). Once our window is seen, the note of the fourth tile is put back to our app's number, which is learnt when the app was opened from the
+list of apps, and the HMI is told `NotifyUpdateHomeScreenWidgetOne`. Any other build of the HMI is left alone. Not tried in the car yet.
+
 **Calls** (since 0.21.0 as the radio's own CarPlay has them; they work in the car, a V90CC with IHU 3.2). The iPhone is offered 8, 16 and 24 kHz only: with 32 kHz, which it chose before,
 the "Voice Output" refused the format, took 48 kHz instead and then stopped after a second. The radio is asked for its sound (kind `0x11`), the microphone's driver is told of the
 call with `waveInMessage` (`0x6b` 2, `0x75` 1 for a wide band, `0x64` to begin with the removal of the echo), and both run at the phone's rate; afterwards `0x65`, `0x75` 0, `0x6b` 0.
@@ -116,16 +121,11 @@ code from `0x1E000` to `0x38000` has to have the checksum `4971FD1F` (FNV-1a ove
 
 ## 8. Start with the car
 
-[boot.h](../src/boot.h), [reopen.h](../src/reopen.h)
+[boot.h](../src/boot.h)
 
-The radio starts a program by itself, about a minute after it was switched on, if an app's manifest names it as `ServiceProcessName1`. Ours names the
-receiver, in a line that is a comment as shipped; the switch in the settings changes its first letter in place. The receiver then waits
-for the phone without a window. Two starts that end badly within 30 seconds make the next one go without it. **It is not known yet
-whether the radio reads a manifest changed like that at its next start.** There is a second way: an app that was in the fourth tile is opened by
-the radio after some 70 seconds (seen in every report), and begins to listen then if the switch is on.
-
-The car's own CarPlay has the HMI bring it up when a phone comes (`IPI_HMIManager::RequestStartUpCarPlayEvent`). We ask QtArbiter to open our app,
-or the app that runs to come on the whole screen; if it stays unseen for three seconds it is ended and opened anew.
+Not possible yet. The radio starts a program by itself, about a minute after it was switched on, if an app's manifest names it as `ServiceProcessName1`. 1.0.0 had a switch that named the
+receiver there, by changing one letter of the manifest in place. The radio did read that at its next start, the receiver ran and the phone connected to it. But the radio waits for a
+service to report through its Qt (`QCoreApplication`), which the receiver does without, so the app's own window never came up. 1.0.1 names no service any more.
 
 What the radio does not give yet just after its start, Bonjour and the firewall, is asked for again. The receiver ends when Homebrew has an update
 of the app ready, but not while CarPlay is on.

@@ -10,6 +10,7 @@ static void *(*instance)(),*(*make)(void*),*(*text)(void*,const wchar_t*); stati
 alignas(8) static unsigned face[512],name[16];            // objects of the radio's, with more room than they take
 static volatile unsigned wanted,over,source,music;          // source: the car's is CarPlay; music: the phone plays (for tiles.h)
 static unsigned on;                                       // what the radio was told last
+static bool (*fourthTile)(bool seen);                     // fourth.h
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
     const struct { HANDLE from; void *to; const wchar_t *name; } all[]={
@@ -40,12 +41,13 @@ static DWORD run(void*) {
             if(!on) tell(1);
             if(reopen::step(shared::area->window,shared::area->seen!=0)) tiles::media=tiles::Unknown;      // the HMI was busy with its tiles
             shared::area->wantFull=reopen::full;
+            if(fourthTile && fourthTile(shared::area->seen!=0)) tiles::post(L"NotifyUpdateHomeScreenWidgetOne",3,tiles::Number,0,L"FavouriteKey");
             tiles::step(true,source!=0,music!=0);
             release::step(true);
         } else if(on) {
             // A short break in the connection is not news.
             if(!gone) gone=GetTickCount()|1;
-            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; reopen::arrived=reopen::fullAt=0; }
+            else if(GetTickCount()-gone>3000) { tiles::step(false,false,false); release::back(); tell(0); gone=0; }
         }
     }
     release::back();

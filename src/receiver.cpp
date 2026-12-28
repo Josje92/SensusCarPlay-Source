@@ -16,6 +16,7 @@ static unsigned begun;
 #include "boot.h"
 #include "programs.h"
 #include "quiet.h"
+#include "fourth.h"
 #include "route.h"
 #include "wheel.h"
 #include "present.h"
@@ -91,15 +92,16 @@ static unsigned openWall() {
     return e;
 }
 static bool early() { return GetTickCount()<180000; }
-// byRadio: the radio has started us by itself, not the app
-static int work(bool byRadio) {
+extern "C" int ihu_main(void) {
     static wchar_t file[320];
     touchStack(10);
+    int n=(int)GetModuleFileNameW(0,base,260);
+    for(int level=0;level<2;level++) { if(level) n--; while(n>0 && base[n-1]!=L'\\') n--; }
+    base[n]=0;
     SetLastError(0);
-    HANDLE only=CreateMutexW(0,FALSE,L"SensusCarPlayReceiverRun");
-    if(GetLastError()==183) { if(only) CloseHandle(only); return 1; }
+    CreateMutexW(0,FALSE,L"SensusCarPlayReceiverRun");
+    if(GetLastError()==183) return 1;
     path(file,base,L"odbiornik.txt");
-    ihu_log_end();
     // The reports of the last three runs stay, or the next start would wipe out what went wrong.
     { static const wchar_t *const names[]={L"odbiornik.txt",L"odbiornik-1.txt",L"odbiornik-2.txt",L"odbiornik-3.txt"}; static wchar_t from[320],to[320];
       auto move=(BOOL(*)(const wchar_t*,const wchar_t*))GetProcAddressW(LoadLibraryW(L"coredll.dll"),L"MoveFileW");
@@ -108,9 +110,9 @@ static int work(bool byRadio) {
       DeleteFileW(file); }
     ihu_log_to_file(file);
     begun=GetTickCount();
-    ihu_log(L"[receiver] SensusCarPlay 1.0.0-beta%s, %u s after the radio",byRadio ? L", started by the radio" : L"",begun/1000);
+    ihu_log(L"[receiver] SensusCarPlay 1.0.1-beta, %u s after the radio",begun/1000);
     const bool old=boot::update();
-    unsigned looked=begun,nowAt=0;
+    unsigned looked=begun;
     status.magic=Magic; status.run=begun; status.step=StepStart;
     if(!shared::open()) status.problem=5;
     else { shared::clear(); shared::area->stop=shared::area->wantMain=shared::area->calls=shared::area->source=shared::area->routed=shared::area->asked=0; shared::area->status=status; sock::four=shared::area->air.on!=0; }
@@ -126,6 +128,7 @@ static int work(bool byRadio) {
     }
     plane::begin(base);
     release::begin(base);
+    fourth::begin(base); reopen::opens=fourth::opened; present::fourthTile=fourth::step;
     HANDLE thread[4]={};
     if(!status.problem) {
         const u8 *at=0;
@@ -148,10 +151,8 @@ static int work(bool byRadio) {
         for(int i=0;i<4;i++) if(!(thread[i]=CreateThread(0,0,!i && sock::four ? call::run : work[i],0,0,0))) ihu_log(L"[receiver] no thread %d, error %u",i,GetLastError());
         HANDLE way=CreateThread(0,0,route::run,0,0,0),listen=CreateThread(0,0,wheel::run,0,0,0),told=CreateThread(0,0,present::run,0,0,0);
         while(!shared::area->stop) {
-            // A receiver that the radio has started by itself waits for hours.
             if(GetTickCount()-looked>1000) {
                 looked=GetTickCount();
-                if(boot::trying && looked-begun>boot::Good) boot::good(base);
                 // Never while CarPlay is on: Homebrew may bring an update while somebody drives.
                 if(!old && !status.now && boot::update()) { ihu_log(L"[receiver] an update of this app waits: we make room"); leave=true; break; }
             }
@@ -162,8 +163,6 @@ static int work(bool byRadio) {
             if(sock::four) { const unsigned far=shared::area->blue.step; status.shown=far>=2; status.phone=far>=3; status.asked=status.joined ? 200 : 0; }
             quiet::wanted=finder::joined || status.now; quiet::shown=status.now;
             present::wanted=status.now; present::source=(quiet::source&255)==route::CarPlay; present::music=shared::area->sound[0].on && shared::area->sound[0].kind==1;
-            // The phone has come, and not only after a short break: with "Start with the car" CarPlay opens by itself.
-            if(status.now) { if((!nowAt || t-nowAt>10000) && boot::wanted(base)) reopen::arrived=1; nowAt=t|1; }
             if(session::letGo) { session::letGo=0; release::asked=1; }
             shared::area->source=quiet::source;
             if(session::screen[1].line!=sock::None) dim::lastAt.put(session::heard);
@@ -172,7 +171,6 @@ static int work(bool byRadio) {
             status.decoded=hw::motion.decoded.get(); status.decoder=hw::ended.get(); status.drawn=dim::drawn; status.display=dim::code;
             shared::area->status=status;
         }
-        boot::good(base);
         if(!leave) ihu_log(L"[receiver] stopped by the app");
         finder::stop=call::stop=over=1; route::over=1; quiet::shown=0; wheel::over=present::over=1;
         session::finish();
@@ -200,30 +198,5 @@ static int work(bool byRadio) {
     }
     status.step=StepDone;
     if(shared::area) shared::area->status=status;
-    boot::good(base);
-    if(only) CloseHandle(only);                           // the app can start another one
-    return 0;
-}
-// The app starts us with a word, the radio does not.
-static bool byApp() {
-    for(const wchar_t *c=ihu_cmdline;c && *c;c++) if(c[0]=='b' && c[1]=='y' && c[2]=='-' && c[3]=='a' && c[4]=='p' && c[5]=='p') return true;
-    return false;
-}
-extern "C" int ihu_main(void) {
-    static wchar_t log[320];
-    int n=(int)GetModuleFileNameW(0,base,260);
-    for(int level=0;level<2;level++) { if(level) n--; while(n>0 && base[n-1]!=L'\\') n--; }
-    base[n]=0;
-    if(byApp()) return work(false);
-    // The radio may take the end of a service for a crash: from here on we stay until an update comes.
-    if(boot::wanted(base)) {
-        path(log,base,L"odbiornik.txt");
-        ihu_log_to_file(log);                             // what is said until work() begins stands behind the last report
-        if(boot::begin(base)) work(true);
-        boot::good(base);                                 // also if the app's own receiver was there first
-    }
-    ihu_log_end();                                        // the next receiver puts the report aside
-    const bool old=boot::update();
-    while(!leave && (old || !boot::update())) Sleep(1000);
     return 0;
 }

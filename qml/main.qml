@@ -9,7 +9,7 @@ Item {
     property int placeHeight: 0
     property int banner: 0
     property int full: 0
-    property string version: "1.0.0 beta"
+    property string version: "1.0.1 beta"
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -104,8 +104,6 @@ Item {
         row("Centre picture", mainPictures && !mainError, mainError, mainWidth+" × "+mainHeight+"   •   "+mainPictures, "error "+mainError),
         row("Driver display map", mapDrawn && !mapDecoder && !mapDisplay, mapDecoder || mapDisplay, "drawn   •   "+mapDrawn, mapDisplay ? "display error "+mapDisplay : "decoder error "+(mapDecoder&65535))
     ]
-    property int autoStart: 0
-    property int autoFailed: 0
     property bool big: !!full || !nativeHost
     property int page: 0                                 // 0 the first screen, 1 settings, 2 test
     property bool settings: big && page>0
@@ -119,6 +117,7 @@ Item {
         color: "#07131d"; clip: true
         Text {
             id: title
+            visible: big
             x: 28; y: 24; font.pixelSize: 32; color: "white"; text: settings ? "Settings" : "SensusCarPlay"
         }
         // Settings, while no phone is connected, and the way back
@@ -138,11 +137,26 @@ Item {
             }
             MouseArea { anchors.fill: parent; onClicked: page=page ? 0 : 1 }
         }
-        Text {
+        // ---- the tile: how it stands, and below it the way to the whole screen. The picture is only there.
+        Column {
             visible: !big
-            x: 28; anchors.top: title.bottom; anchors.topMargin: 16; width: parent.width-56
-            wrapMode: Text.WordWrap; font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
-            text: running || blue || libraries===1 ? words : "Tap to open full screen."
+            anchors.centerIn: parent; width: parent.width-56; spacing: 22
+            Text {
+                visible: !banner && pane.height>300
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 32; color: "white"; text: "SensusCarPlay"
+            }
+            Text {
+                objectName: "tileWords"
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
+                font.pixelSize: 26; color: running===3 || running===4 ? "#ffca81" : "#77e4d3"
+                text: running || blue || libraries===1 ? words : "Not connected."
+            }
+            Rectangle {
+                objectName: "wide"
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 320; height: 88; radius: 44; color: larger.pressed ? "#36b8a3" : "#44dec4"
+                Text { objectName: "wideText"; anchors.centerIn: parent; font.pixelSize: 34; color: "#07131d"; text: "Full screen" }
+            }
         }
         // ---- the first screen
         Item {
@@ -172,7 +186,7 @@ Item {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 28
-                font.pixelSize: 20; color: "#7f98a6"; text: root.version+(autoStart ? "   •   starts with the car" : "")
+                font.pixelSize: 20; color: "#7f98a6"; text: root.version
             }
         }
         // ---- the two tabs
@@ -194,22 +208,18 @@ Item {
             x: 28; y: 166; width: parent.width-56; height: parent.height-166
             Rectangle {
                 width: parent.width; height: explain.y+explain.height+24; radius: 14; color: "#0f2431"
-                Text { id: what; x: 24; y: 28; font.pixelSize: 28; color: "white"; text: "Start with the car" }
+                Text { id: what; x: 24; y: 28; font.pixelSize: 28; color: "#7f98a6"; text: "Start with the car" }
                 Rectangle {
                     objectName: "switch"
                     anchors.right: parent.right; anchors.rightMargin: 24; y: 20; width: 96; height: 52; radius: 26
-                    color: autoStart ? "#44dec4" : "#2b4352"
-                    Rectangle { x: autoStart ? 48 : 4; y: 4; width: 44; height: 44; radius: 22; color: "white" }
-                    // Larger than what is seen: it is used in a car
-                    MouseArea { anchors.fill: parent; anchors.margins: -18; enabled: libraries!==1; onClicked: root.probe(autoStart ? 8 : 7) }
+                    color: "#1b2f3b"
+                    Rectangle { x: 4; y: 4; width: 44; height: 44; radius: 22; color: "#4a606d" }
                 }
                 Text {
                     id: explain
                     objectName: "explain"
-                    x: 24; y: 88; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 23; color: autoFailed ? "#ffca81" : "#9db6c4"
-                    text: autoFailed ? "The setting could not be changed. Close the app, open it and try again." :
-                          autoStart ? "On. SensusCarPlay gets ready by itself about a minute after the car is started. Plug in the iPhone then: CarPlay opens on the whole screen. If it was plugged in earlier and the car\u2019s own CarPlay has come up, unplug it and plug it in again." :
-                                      "Off. Turn it on to have CarPlay open by itself, on the whole screen, when you plug in the iPhone."
+                    x: 24; y: 88; width: parent.width-48; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "#7f98a6"
+                    text: "Not available yet. In the last version it could keep the app from opening. Open the app and tap Connect."
                 }
             }
             Text {
@@ -286,7 +296,7 @@ Item {
         // The host draws the phone's picture over this.
         Rectangle {
             objectName: "carplay"
-            anchors.fill: parent; visible: !!playing; z: 1; color: full ? "black" : "#07131d"
+            anchors.fill: parent; visible: !!playing && big; z: 1; color: "black"
             Text { anchors.centerIn: parent; font.pixelSize: 26; color: "#9db6c4"; text: "Waiting for the picture" }
             MouseArea {
                 id: finger
@@ -304,7 +314,7 @@ Item {
                 onCanceled: tell({x:lastX,y:lastY},0)
             }
         }
-        // In the tile the picture is only to be seen: a touch opens the whole screen, nothing else.
-        MouseArea { anchors.fill: parent; z: 2; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
+        // A touch anywhere in the tile opens the whole screen, nothing else.
+        MouseArea { id: larger; anchors.fill: parent; z: 3; enabled: !full && !!nativeHost; onClicked: root.wantsFullScreen() }
     }
 }

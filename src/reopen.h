@@ -15,6 +15,10 @@ static volatile unsigned door;                            // when the radio's ow
 static unsigned closing;                                  // when ours was asked to end
 static unsigned began,asked,tries,again;                  // again: when the tiles are to hear anew what plays
 static bool looked;
+enum : unsigned { Hidden=1200, Seen=3500 };              // ms: after which a window that was asked stays hidden; that long it has to be seen after a choice
+static unsigned full;                                     // how often the window was asked to come on the whole screen
+static unsigned forward;                                  // after a choice: when the hidden window was asked to come forward
+static void (*opens)();                                   // called when we open the app (fourth.h)
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
     void *a=i ? (void*)GetProcAddressW(i,L"?RequestActivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@H@Z") : 0,*t=s ? (void*)GetProcAddressW(s,L"??0NString@@QAA@PB_W@Z") : 0;
@@ -28,6 +32,7 @@ static void open() {
     alignas(8) static unsigned id[16];                    // an object of the radio's, which it takes apart itself
     const unsigned t=GetTickCount();
     text(id,L"0x000000e9");
+    if(opens) opens();
     const int e=activate(id,0);
     ihu_log(L"[reopen] our window is gone and the radio is asked to open it, time %u: %d (0 is good), %u ms",tries,e,GetTickCount()-t);
 }
@@ -35,7 +40,7 @@ static void close() {
     alignas(8) static unsigned id[16];
     text(id,L"0x000000e9");
     const int e=deactivate(id);
-    ihu_log(L"[reopen] the radio shows its own CarPlay while our app runs unseen; it is asked to end ours: %d (0 is good)",e);
+    ihu_log(L"[reopen] our app runs unseen; the radio is asked to end ours: %d (0 is good)",e);
 }
 // The radio's own CarPlay is on the screen, and this phone is with us
 static void enter(unsigned window,bool seen) {
@@ -53,32 +58,19 @@ static void enter(unsigned window,bool seen) {
     // Gone: from here on as after a choice
     closing=0; door=0; chosen=(t-Settled)|1;
 }
-// "Start with the car", and a phone has come: CarPlay comes on the whole screen, as the radio's own one has the HMI bring it up
-// (IPI_HMIManager::RequestStartUpCarPlayEvent). Without a window ours is opened. With one it is asked to come forward itself,
-// and only if that does not help it is ended and opened anew.
-enum : unsigned { Showing=3000 };
-static volatile unsigned arrived;                         // receiver.cpp
-static unsigned full,fullAt;                              // how often the window was asked; when
-static void arrive(unsigned window,bool seen) {
-    if(!arrived || began || chosen || door) return;
-    const unsigned t=GetTickCount();
-    if(!window || (int)(t-window)>=(int)Silent) { ihu_log(L"[reopen] the phone has come"); arrived=fullAt=0; chosen=(t-Settled)|1; return; }
-    if(!fullAt) { fullAt=t|1; ++full; return; }
-    if((int)(t-fullAt)<(int)Showing) return;
-    arrived=fullAt=0;
-    if(!seen) { ihu_log(L"[reopen] our window did not come forward"); door=(t-Door)|1; }
-}
 // window: the last sign of the app's window; seen: it is on the screen. True once when the tiles are to be told again
 static bool step(unsigned window,bool seen) {
-    arrive(window,seen);
     enter(window,seen);
     const unsigned t=GetTickCount(),c=chosen;
-    if(c && c!=began) { began=c; asked=tries=0; again=(c+3000)|1; }
+    if(c && c!=began) { began=c; asked=tries=forward=0; again=(c+3000)|1; }
     if(began && (int)(t-began)>=(int)Settled) {
         const bool there=window && (int)(t-window)<(int)Silent;
         if(there) {
             if(asked) { ihu_log(L"[reopen] our window is back after %u ms",t-asked); again=(t+2000)|1; asked=0; began=0; chosen=0; }
-            else if((int)(t-began)>(int)Patience) { began=0; chosen=0; }      // it was never closed
+            else if(seen) { if((int)(t-began)>(int)Seen) { began=0; chosen=0; } }     // it was never closed
+            // Hidden, but not ended (logi36): it is asked to come forward, then ended and opened anew
+            else if(!forward) { forward=t|1; ++full; if(opens) opens(); }
+            else if((int)(t-forward)>=(int)Hidden) { ihu_log(L"[reopen] our window stays hidden after the choice"); began=0; chosen=0; door=(t-Door)|1; }
         } else if(!asked || (int)(t-asked)>(int)Patience) {
             if(!looked) { looked=true; library(); }
             if(!activate || !text || tries>=Tries) { if(tries) ihu_log(L"[reopen] our window does not come back"); began=0; chosen=0; }

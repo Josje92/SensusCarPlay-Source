@@ -43,9 +43,9 @@ static unsigned put(unsigned *to,const wchar_t *s) {
     return 1+words;
 }
 enum : unsigned { Nothing=0, Number=1, Text=3 };          // what follows an event
-static bool post(const wchar_t *event,unsigned value,unsigned kind=Number,const wchar_t *text=0) {
+static bool post(const wchar_t *event,unsigned value,unsigned kind=Number,const wchar_t *text=0,const wchar_t *from=L"DiPO") {
     unsigned m[48];
-    unsigned n=put(m,L"DiPO");
+    unsigned n=put(m,from);
     n+=put(m+n,event); m[n++]=0; m[n++]=kind;
     if(kind==Number) m[n++]=value; else if(kind==Text) n+=put(m+n,text);
     bool good=false;

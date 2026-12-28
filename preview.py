@@ -66,11 +66,8 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
             words = find(root, 'words'); assert words.property('text') and words.y()+words.height() < 800, name
             assert not find(root, 'button0').isVisible() and not find(root, 'switch').isVisible() and find(root, 'gear').isVisible()
             press('gear'); assert root.property('page') == 1 and find(root, 'switch').isVisible() and not find(root, 'connect').isVisible()
-            for on, bad in ((0, 0), (1, 0), (0, 1)):
-                root.setProperty('autoStart', on); root.setProperty('autoFailed', bad); QTest.qWait(20)
-                calls.clear(); press('switch'); assert calls == [8 if on else 7], calls
-                if name == 'start': view.grabWindow().save(str(base/f'out/settings-{on}{bad}.png'))
-            root.setProperty('autoFailed', 0)
+            calls.clear(); press('switch'); assert not calls
+            if name == 'start': view.grabWindow().save(str(base/'out/settings.png'))
             press('tab1'); assert root.property('page') == 2; press('tab0'); assert root.property('page') == 1; press('tab1'); QTest.qWait(20)
             view.grabWindow().save(str(base/f'out/{name}-test.png')); calls.clear()
             press('button0'); press('button1')
@@ -111,6 +108,10 @@ root.wantsFullScreen.connect(lambda: asked.append(1))
 calls.clear(); assert root.property('playing') == 1; QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not calls, (asked, calls)
 asked.clear(); QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(400, 398)); assert asked == [1] and not calls; asked.clear()
+b, w, t = (find(root, n) for n in ('wide', 'tileWords', 'wideText'))
+def middle(o): return o.mapToItem(root, QPointF(o.width()/2, o.height()/2))
+assert b.isVisible() and not find(root, 'carplay').isVisible() and abs(middle(b).x()-384) < 2 and middle(w).y() < middle(b).y() and t.property('lineCount') == 1 and t.width() < b.width()-40
+press('wide'); assert asked == [1] and not calls; asked.clear()
 root.setProperty('playing', 0)
 QTest.mouseClick(view, Qt.LeftButton, Qt.NoModifier, QPoint(300, 240))
 assert asked == [1] and not problems, (asked, problems)

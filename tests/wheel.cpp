@@ -83,11 +83,12 @@ int main() {
       // It is gone already; it does not end; the driver goes on to something else at once
       run(1500,0); door=clock_|1; run(2500,0); assert(opened==2 && closed==1); run(5000,1); door=clock_|1; run(9000,2); assert(closed==2 && opened==2 && !door && !closing); door=clock_|1; run(300,2); door=0; run(5000,2); assert(closed==2 && opened==2);
       door=chosen=clock_|1; run(1500,0); run(1500,0); assert(opened==3 && closed==2); run(9000,1); assert(!door && !began);
-      // "Start with the car", and the phone comes. No window: opened. It is seen, or comes forward when asked: nothing more. It stays unseen: ended and opened
-      opened=closed=0; full=0; run(1500,0); arrived=1; run(1000,0); assert(opened==1 && !full && !arrived); run(9000,1); assert(!began);
-      arrived=1; run(9000,1); assert(full==1 && !arrived && opened==1 && !closed);
-      arrived=1; run(1000,2); assert(full==2 && arrived); run(9000,1); assert(!arrived && opened==1 && !closed);
-      arrived=1; run(4500,2); assert(full==3 && closed==1 && opened==1); run(2500,0); assert(opened==2); run(9000,1); assert(!began && !door && !arrived && full==3); }
+      // Chosen, and our window is hidden but goes on (logi36): asked to come forward, and it does; or not: ended and opened, once
+      static int told_; opens=[] { ++told_; }; opened=closed=0; full=0; run(2000,1); chosen=clock_|1; run(2600,2); assert(full==1 && !closed && told_==1); run(9000,1); assert(!began && !chosen && !closed && !opened);
+      chosen=clock_|1; run(4500,2); assert(full==2 && closed==1 && !opened); run(1500,0); assert(opened==1); run(9000,1); assert(!began && !chosen && !door && opened==1 && closed==1);
+      // It was seen for long enough: the driver may leave it. Hidden for good: no endless attempts
+      chosen=clock_|1; run(4000,1); run(9000,2); assert(full==2 && closed==1 && opened==1); chosen=clock_|1; run(60000,2); assert(full==3 && closed==2 && opened==1 && !door); opens=0; }
+
     // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
     { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
       gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked); assert(hear()=="tBT "); back(); assert(hear()=="");
