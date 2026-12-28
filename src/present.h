@@ -38,7 +38,7 @@ static DWORD run(void*) {
             gone=0;
             if(!ready && !(ready=library())) return 1;
             if(!on) tell(1);
-            if(reopen::step(shared::area->window)) tiles::media=tiles::Unknown;      // the HMI was busy with its tiles
+            if(reopen::step(shared::area->window,shared::area->seen!=0)) tiles::media=tiles::Unknown;      // the HMI was busy with its tiles
             tiles::step(true,source!=0,music!=0);
             release::step(true);
         } else if(on) {

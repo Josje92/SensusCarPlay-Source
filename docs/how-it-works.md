@@ -91,13 +91,16 @@ Apple CarPlay, but CarPlay is still missing among the sources on the driver disp
 The HMI adds it only while `DiPO.exe` answers that it has a phone to show. Since 0.20.0 one number in that program's memory says so for as long as
 the phone is with us ([quiet.h](../src/quiet.h)). No file is changed. In the car the list has it.
 When it is chosen there, the radio puts its own CarPlay into the fourth tile and ends our window, and with it the sound; the phone and the map stay.
-Since 0.20.2 the receiver then asks the radio to open the window again ([reopen.h](../src/reopen.h)). That is not tried in the car yet.
+Since 0.20.2 the receiver then asks the radio to open the window again ([reopen.h](../src/reopen.h)). In the car that worked (after 1.6 s),
+but the radio notes which app each tile belongs to, and an app opened this way is not noted: the tile stays the radio's own CarPlay, the next choice does not end our window, and after
+Home the driver sees that tile. So since 0.21.1 it is a door: when the radio tells its CarPlay that it is on the screen (function 0, value 3), our app is ended if it still runs unseen,
+and opened. That is not tried in the car yet.
 
 The car gives its sound to one program at a time. Seen in the car: it was given once, and refused after another source had had it. The app is
 registered for media sound (`AudioPriority = 0`) in the place for other apps (`Category = 3`), where the car has its own CarPlay; 0.12 was a media app (`Category = 1`). Since 0.12.0 a refused request is repeated in other ways; the report says which one helped.
 To an app with media sound the car's Qt hands three buttons as keys (play, next, previous). They go to the phone as the "Media" device of `/info`.
 
-**Calls** (since 0.21.0 as the radio's own CarPlay has them, not tried in the car yet). The iPhone is offered 8, 16 and 24 kHz only: with 32 kHz, which it chose before,
+**Calls** (since 0.21.0 as the radio's own CarPlay has them; they work in the car, a V90CC with IHU 3.2). The iPhone is offered 8, 16 and 24 kHz only: with 32 kHz, which it chose before,
 the "Voice Output" refused the format, took 48 kHz instead and then stopped after a second. The radio is asked for its sound (kind `0x11`), the microphone's driver is told of the
 call with `waveInMessage` (`0x6b` 2, `0x75` 1 for a wide band, `0x64` to begin with the removal of the echo), and both run at the phone's rate; afterwards `0x65`, `0x75` 0, `0x6b` 0.
 The iPhone says `disableBluetooth` at the start of each session. The radio's own CarPlay then sends the HMI the event `requestBTDeactive`, and `requestBTActive` when the phone has

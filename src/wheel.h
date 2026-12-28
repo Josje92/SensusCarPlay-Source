@@ -5,19 +5,20 @@
 // The way was found by looking at how these programs behave; the code is our own.
 //   the memory, behind its size: +0 room, +4 written, +8 read, +c state, +10 the function's number (its lower half), then its values
 //   2: a button: 0 next, 1 previous, 2 play or pause, 5 the assistant; then 0 down, 1 held, 2 up
+//   0: what is on the screen: 3 the radio's own CarPlay, 6 something else, 0 the camera, 1 telematics, 4 nothing, 5 a message
 //   17: CarPlay was chosen in the list on the driver display.   13: its icon was touched
 // Afterwards a function without an answer leaves its question there with nothing "written"; an answer is always "written".
 // A question is there for less than a millisecond, and the next one may follow at once: so it is looked for often, before
 // anything else, and one look has to do. Still an end or a beginning may be missed: each alone is a press as well.
 #include "reopen.h"
 namespace wheel {
-enum : unsigned { Key=2, Icon=13, Chosen=17, Nothing=~0u };
+enum : unsigned { Screen=0, Own=3, Key=2, Icon=13, Chosen=17, Nothing=~0u };
 struct Call { unsigned function,kind,press; };
 static HANDLE (*create)(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t*); static void *(*map)(HANDLE,DWORD,DWORD,DWORD,DWORD);
 static const volatile unsigned *list,*queue;
 static int at=-1;
 static volatile unsigned over;
-static unsigned lookAt,held=Nothing,heldAt,told,asks,askedLast=Nothing;
+static unsigned lookAt,held=Nothing,heldAt,told,asks,screens,askedLast=Nothing;
 static Call last={Nothing,0,0};
 enum : int { Before=150 };                                // ahead of the ordinary threads (251)
 enum : unsigned { Tap=600 };                               // ms: an end that comes later belongs to a press whose beginning was missed
@@ -79,14 +80,19 @@ static void step() {
     if(written && !asked) last.function=Nothing;          // something else was asked in between
     if(!asked && !after) return;
     Call now=c;
-    if(c.function!=Key) now.kind=now.press=0;             // the rest is left from others
+    if(c.function==Screen) now.press=0;
+    else if(c.function!=Key) now.kind=now.press=0;             // the rest is left from others
     if(same(now,last)) return;
     // It has to stay so for a moment: for an instant it is also so when the next question begins.
     for(int i=0;i<200;i++) if(queue[1]!=written || !same(read(),c)) return;
     last=now;
     if(c.function==Key) button(c.kind,c.press);
-    else if(c.function==Chosen || c.function==Icon) {
+    else if(c.function==Screen) {
+        if(screens++<60) ihu_log(L"[wheel] on the radio's screen: %u (3 is its own CarPlay)",c.kind);
+        reopen::door=c.kind==Own ? GetTickCount()|1 : 0;
+    } else if(c.function==Chosen || c.function==Icon) {
         ihu_log(L"[wheel] CarPlay was chosen, way %u",c.function);
+        if(c.function==Icon) reopen::door=GetTickCount()|1;
         if(c.function==Chosen) reopen::chosen=GetTickCount()|1;
         if(c.function==Chosen) shared::press(1);          // play, and never a pause
     }

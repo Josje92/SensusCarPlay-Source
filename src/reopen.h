@@ -3,15 +3,23 @@
 // the app that was there: ours, and with its window the sound. The phone and the map stay, they are the receiver's.
 // Here the radio is asked to open the app again, as Homebrew does it for "Start with car" (SPAppstore, core/platform).
 // Only after such a choice: a window that the driver has closed stays closed.
+// The radio notes which app each tile belongs to. An app opened this way is not noted: the fourth tile stays the radio's own
+// CarPlay, the next choice does not close us, and after Home the driver sees that tile instead of ours (logi35). So that tile
+// is a door: when the radio puts its own CarPlay on the screen, ours is opened in its place. If it still runs, unseen, it is
+// closed first, as the radio does it; opening an app that runs was never tried.
 namespace reopen {
-enum : unsigned { Settled=2000, Silent=1000, Patience=8000, Tries=2 };      // ms: the radio's change of tiles; no sign of the window; for one opening
-static int (*activate)(void*,int); static void *(*text)(void*,const wchar_t*);
+enum : unsigned { Settled=2000, Silent=1000, Patience=8000, Tries=2, Door=700, Closing=3000 };      // ms: the radio's change of tiles; no sign of the window; for one opening; from the door; for closing
+static int (*activate)(void*,int),(*deactivate)(void*); static void *(*text)(void*,const wchar_t*);
 static volatile unsigned chosen;                          // when, 0 never (wheel.h)
+static volatile unsigned door;                            // when the radio's own CarPlay came on the screen, 0 never (wheel.h)
+static unsigned closing;                                  // when ours was asked to end
 static unsigned began,asked,tries,again;                  // again: when the tiles are to hear anew what plays
 static bool looked;
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
     void *a=i ? (void*)GetProcAddressW(i,L"?RequestActivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@H@Z") : 0,*t=s ? (void*)GetProcAddressW(s,L"??0NString@@QAA@PB_W@Z") : 0;
+    void *d=i ? (void*)GetProcAddressW(i,L"?RequestDeactivateQtApplication@IPI_QtArbiter@@SA?AW4IPI_RESULT@@VNString@@@Z") : 0;
+    memcpy(&deactivate,&d,sizeof d);
     memcpy(&activate,&a,sizeof a); memcpy(&text,&t,sizeof t);
     if(!a || !t) ihu_log(L"[reopen] the radio cannot open apps");
     return a && t;
@@ -21,10 +29,33 @@ static void open() {
     const unsigned t=GetTickCount();
     text(id,L"0x000000e9");
     const int e=activate(id,0);
-    ihu_log(L"[reopen] the radio has closed our window and is asked to open it, time %u: %d (0 is good), %u ms",tries,e,GetTickCount()-t);
+    ihu_log(L"[reopen] our window is gone and the radio is asked to open it, time %u: %d (0 is good), %u ms",tries,e,GetTickCount()-t);
 }
-// window: the last sign of the app's window. True once when the tiles are to be told again
-static bool step(unsigned window) {
+static void close() {
+    alignas(8) static unsigned id[16];
+    text(id,L"0x000000e9");
+    const int e=deactivate(id);
+    ihu_log(L"[reopen] the radio shows its own CarPlay while our app runs unseen; it is asked to end ours: %d (0 is good)",e);
+}
+// The radio's own CarPlay is on the screen, and this phone is with us
+static void enter(unsigned window,bool seen) {
+    const unsigned t=GetTickCount();
+    if(!door || (int)(t-door)<(int)Door) return;
+    const bool there=window && (int)(t-window)<(int)Silent;
+    if(began || chosen || (there && seen)) { if(!closing) door=0; return; }      // on its way already, or what is seen is ours
+    if(!looked) { looked=true; library(); }
+    if(!activate || !text) { door=0; return; }
+    if(there) {
+        if(!closing && deactivate) { closing=t|1; close(); return; }
+        if(closing && (int)(t-closing)<(int)Closing) return;
+        ihu_log(L"[reopen] our app does not end, it is left as it is"); closing=0; door=0; return;
+    }
+    // Gone: from here on as after a choice
+    closing=0; door=0; chosen=(t-Settled)|1;
+}
+// window: the last sign of the app's window; seen: it is on the screen. True once when the tiles are to be told again
+static bool step(unsigned window,bool seen) {
+    enter(window,seen);
     const unsigned t=GetTickCount(),c=chosen;
     if(c && c!=began) { began=c; asked=tries=0; again=(c+3000)|1; }
     if(began && (int)(t-began)>=(int)Settled) {

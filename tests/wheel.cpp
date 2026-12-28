@@ -1,7 +1,7 @@
 // src/wheel.h and src/present.h against a pretended radio, which calls its own CarPlay as the real one does.
 #include <ihu/ihu.h>
 namespace quiet { static volatile int wanted,named; static volatile unsigned turn; }
-namespace shared { static struct { unsigned window; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
+namespace shared { static struct { unsigned window,seen; } room_, *area=&room_; static std::vector<unsigned> pressed; static void press(unsigned v) { pressed.push_back(v); } }
 #include "../src/wheel.h"
 #include "../src/present.h"
 static unsigned events[0x40010]; static int locks,rings; static bool free_=true,events_;
@@ -15,13 +15,14 @@ static unsigned list_[2000],other[200],queue_[200]; static bool there;
 static HANDLE c_make(HANDLE,void*,DWORD,DWORD,DWORD,const wchar_t *n) { const std::wstring s=n; if(s==L"UI_FUNCDB_QUEUE_EVENT") { error_=events_?183:0; return (HANDLE)4; } error_=there?183:0; return (HANDLE)(size_t)(s==L"UI_FUNCDB_SHAREDINFO_MEMORY" ? 1 : s==L"UI_FUNCDB_QUEUE_FUNCTION_02" ? 2 : 3); }
 static void *c_map(HANDLE h,DWORD how,DWORD,DWORD,DWORD) { if(h==(HANDLE)4) { assert(how==6 && events_); return events; } assert(how==4 && there); return h==(HANDLE)1 ? list_ : h==(HANDLE)2 ? queue_ : other; }
 static void *instance_; static bool named; static std::string told; static bool has=true;
-static void *i_get() { return instance_; } static void *i_make(void *p) { assert(p==present::face); return instance_=p; } static int opened; static bool appId; static void *i_text(void *p,const wchar_t *s) { if(p!=present::name) { assert(std::wstring(s)==L"0x000000e9" && !appId); appId=true; return p; } assert(p==present::name && std::wstring(s)==L"CarPlay"); named=true; return p; }
+static void *i_get() { return instance_; } static void *i_make(void *p) { assert(p==present::face); return instance_=p; } static int opened,closed; static bool appId; static void *i_text(void *p,const wchar_t *s) { if(p!=present::name) { assert(std::wstring(s)==L"0x000000e9" && !appId); appId=true; return p; } assert(p==present::name && std::wstring(s)==L"CarPlay"); named=true; return p; }
 static int i_tell(unsigned app,const void *n,int on) { assert(app==12 && n==present::name && named); told+=on?'1':'0'; return 0; }
 void *GetProcAddressW(HANDLE,const wchar_t *n) { const std::wstring s=n; if(s==L"CreateFileMappingW") return (void*)c_make; if(s==L"MapViewOfFile") return (void*)c_map; if(s==L"CeSetThreadPriority") return (void*)+[](HANDLE h,int n) { assert(h==(HANDLE)0x41 && n==150); return 1; }; if(!has) return 0;
     if(!s.find(L"?GetInstance@")) return (void*)i_get; if(!s.find(L"??_FIPI")) return (void*)i_make; if(!s.find(L"??0NProc")) return (void*)+[](void *p) { return p; };
     if(!s.find(L"?Create@NProcSync")) return (void*)+[](void*,const wchar_t *n) { assert(std::wstring(n)==L"UI_FUNCDB_QUEUE_SYNC_EVENT"); return 1; }; if(!s.find(L"?Create@NProcWait")) return (void*)+[](void*,const wchar_t *n,int k) { assert(std::wstring(n)==L"UI_FUNCDB_CLIENT_EVENTWAIT_NAME" && !k); return 1; };
     if(!s.find(L"?SynchronizeStart@")) return (void*)+[](const void*,unsigned ms) { assert(ms==500); locks+=free_; return (int)free_; }; if(!s.find(L"?SynchronizeEnd@")) return (void*)+[](const void*) { if(free_) --locks; }; if(!s.find(L"?Notify@NProcWait")) return (void*)+[](const void*) { assert(!locks); ++rings; };
     if(!s.find(L"?RequestActivateQtApplication@")) return (void*)+[](void *id,int n) { assert(appId && !n); appId=false; ++opened; return 0; };
+    if(!s.find(L"?RequestDeactivateQtApplication@")) return (void*)+[](void*) { assert(appId); appId=false; ++closed; return 0; };
     if(!s.find(L"??0NString")) return (void*)i_text; assert(!s.find(L"?NotifyApplicationStateEvent@")); return (void*)i_tell; }
 static void name(unsigned i,const char *n) { auto *w=(WORD*)(list_+1)+(0x88+128*i)/2; for(;;n++) { *w++=*n; if(!*n) break; } }
 static unsigned *q=queue_+1;
@@ -53,7 +54,8 @@ int main() {
     // The beginning was missed; the assistant and anything unknown are not for us
     ask(2,{1,2}); assert(p.back()==5 && p.size()==4); ask(2,{5,0}); ask(2,{5,2}); ask(2,{9,0}); ask(2,{0,7}); assert(p.size()==4);
     // Chosen in the driver's list: play. Two times, with something in between
-    ask(17,{}); assert(p.back()==1 && p.size()==5 && reopen::chosen); reopen::chosen=0; look(9); assert(p.size()==5); ask(6,{},2); ask(17,{}); assert(p.size()==6); ask(13,{}); assert(p.size()==6); assert(reopen::chosen); reopen::chosen=0;
+    ask(17,{}); assert(p.back()==1 && p.size()==5 && reopen::chosen); reopen::chosen=0; look(9); assert(p.size()==5); ask(6,{},2); ask(17,{}); assert(p.size()==6); ask(13,{}); assert(p.size()==6); assert(reopen::chosen && reopen::door); reopen::chosen=0;
+    ask(0,{6}); assert(!reopen::door); ask(0,{3}); assert(reopen::door && p.size()==6); ask(0,{5}); assert(!reopen::door); ask(0,{3}); ask(6,{},2); assert(reopen::door); reopen::door=0;
     // It begins anew, with another number; what is not a queue is left alone
     list_[1+0x80/4]=4; name(3,"DIPO"); clock_+=4000; wheel::find(); assert(wheel::queue==q); assert(said.find("button 0, down")!=said.npos);
     // The whole thread: a button without a phone is passed over
@@ -70,12 +72,17 @@ int main() {
     said="";    clock_+=100; tiles::step(true,true,false); clock_+=1000; tiles::step(true,true,false); tiles::step(true,true,true); { const std::string s=hear(); if(s!="") { puts(s.c_str()); puts(said.c_str()); } assert(s==""); } tiles::step(true,true,false); clock_+=1600; tiles::step(true,true,false); assert(hear()=="Sou2 Med2 Dim ");
     tiles::step(true,false,false); assert(hear()=="Sou0 Med0 "); tiles::step(true,true,true); tiles::step(false,false,false); assert(hear()=="Sou1 Med1 Dim Sou0 Med4 Act1 "); tiles::step(false,false,false); assert(hear()=="");
     // CarPlay chosen in the driver's list. The window stays: nothing is opened, the tiles are told once more
-    { using namespace reopen; auto run=[&](unsigned ms,int sign) { int n=0; for(unsigned i=0;i<ms;i+=100) { clock_+=100; if(sign) shared::area->window=clock_; n+=step(shared::area->window); } return n; };
+    { using namespace reopen; auto run=[&](unsigned ms,int sign) { int n=0; for(unsigned i=0;i<ms;i+=100) { clock_+=100; if(sign) shared::area->window=clock_; n+=step(shared::area->window,sign==1); } return n; };
       assert(!run(5000,0) && !opened); chosen=clock_|1; assert(run(10000,1)==1 && !opened && !began && !chosen);
       // It is closed and comes back
       chosen=clock_|1; run(400,1); assert(!run(1500,0) && !opened); run(1500,0); assert(opened==1); assert(run(3000,1)==1 && !began); run(20000,0); assert(opened==1);
       // It does not come back: two times, no more. Chosen anew while it waits
-      opened=0; chosen=clock_|1; run(40000,0); assert(opened==2 && !began); chosen=clock_|1; run(3000,0); assert(opened==3); clock_+=1; chosen=clock_|1; run(1000,0); assert(opened==3); run(1500,0); assert(opened==4); run(9000,1); }
+      opened=0; chosen=clock_|1; run(40000,0); assert(opened==2 && !began); chosen=clock_|1; run(3000,0); assert(opened==3); clock_+=1; chosen=clock_|1; run(1000,0); assert(opened==3); run(1500,0); assert(opened==4); run(9000,1);
+      // The door: ours is seen, or on its way already: nothing. It runs unseen: ended, and opened when it is gone
+      opened=0; door=clock_|1; run(5000,1); assert(!door && !opened && !closed); door=clock_|1; run(600,2); assert(!closed); run(400,2); assert(closed==1 && !opened); run(2500,0); assert(opened==1 && closed==1); assert(run(3000,1)==1 && !began && !door && !closing);
+      // It is gone already; it does not end; the driver goes on to something else at once
+      run(1500,0); door=clock_|1; run(2500,0); assert(opened==2 && closed==1); run(5000,1); door=clock_|1; run(9000,2); assert(closed==2 && opened==2 && !door && !closing); door=clock_|1; run(300,2); door=0; run(5000,2); assert(closed==2 && opened==2);
+      door=chosen=clock_|1; run(1500,0); run(1500,0); assert(opened==3 && closed==2); run(9000,1); assert(!door && !began); }
     // The car's Bluetooth: let go once when the phone asks, given back at the end, and after a bad end at the next start
     { using namespace release; begin(L"\\x\\"); assert(!gone && fileName==L"\\x\\bluetooth-off"); step(true); back(); assert(hear()==""); asked=1; step(false); assert(hear()==""); step(true); step(true); assert(file_ && gone); { const std::string s=hear(); if(s.empty()) puts(said.c_str()); assert(s=="tBT " || (puts(s.c_str()),0)); }
       gone=false; begin(L"\\x\\"); assert(gone); back(); assert(!gone && !file_ && !asked); assert(hear()=="tBT "); back(); assert(hear()=="");
