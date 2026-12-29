@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "Sensus Wireless",
+  "discoverable": false,
+  "apps": [
+    {
+      "id": "0x000000F6",
+      "name": "Sensus Wireless",
+      "version": "0.1.0",
+      "versionCode": 1,
+      "summary": "Experimental passive network diagnostics for wireless CarPlay. No wireless CarPlay session yet.",
+      "author": "Josje92",
+      "url": "packages/0x000000F6-0.1.0.zip",
+      "size": 40602,
+      "sha256": "a4c6b1222e287167fba8b3368341775233ed32e3c2ae75928c1101d9ff4b44dc",
+      "ihu": [
+        "3.2"
+      ]
+    }
+  ]
+}
