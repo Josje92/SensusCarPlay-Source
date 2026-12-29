@@ -13,6 +13,8 @@ static U category(U a) {
     if (a>>24==127 || a>>16==0xa9fe || a>>28>=14) return 4;
     return 5;
 }
+// Display only the first three octets of local addresses, never full host addresses.
+static U masked(U a) { U c=category(a); return c==1 || c==2 || c==3 ? a>>8 : 0; }
 static U prefix(U mask) { U n=0; while(mask&0x80000000u) { ++n; mask<<=1; } return n; }
 static bool parse(const char *p,U &ip) {
     U v=0,pos=0;
@@ -24,12 +26,18 @@ static bool parse(const char *p,U &ip) {
     }
     ip=v; return true;
 }
+struct RouteDetail { U dstClass, dstMasked, prefix, viaClass, viaMasked, iface, metric, type; };
+struct AdapterDetail { U addrClass, addrMasked, mask, viaClass, viaMasked; };
+static RouteDetail routeDetails[32];
+static AdapterDetail adapterDetails[8];
+static U routeDetailCount,adapterDetailCount;
 #ifndef DIAG_HOST
 static const wchar_t *label(U a) {
     static const wchar_t *k[]={L"default/any",L"known hotspot",L"internal",L"private",L"local/multicast",L"other"};
     return k[category(a)];
 }
 static Snapshot collect(U stage) {
+    routeDetailCount=adapterDetailCount=0;
     Snapshot s={}; s.adapterError=s.routeError=s.ipError=~0u;
     HANDLE lib=LoadLibraryW(L"iphlpapi.dll");
     if(!lib) { ihu_log(L"[snapshot %u] iphlpapi unavailable",stage); return s; }
@@ -54,6 +62,8 @@ static Snapshot collect(U stage) {
             ++s.adapters;
             bool valid=parse((const char*)p+0x1b0,ip);
             bool hasGateway=parse((const char*)p+0x1d8,gw) && gw!=0;
+            U mask=0; bool hasMask=parse((const char*)p+0x1c0,mask);
+            if(adapterDetailCount<8) adapterDetails[adapterDetailCount++]={valid?category(ip):6,valid?masked(ip):0,hasMask?prefix(mask):255,hasGateway?category(gw):0,hasGateway?masked(gw):0};
             if(valid && (category(ip)==1 || category(ip)==3)) ++s.privateAdapters;
             if(valid && category(ip)==2) ++s.internalAdapters;
             ihu_log(L"[adapter %u] address %s; gateway %s",i,valid?label(ip):L"unknown",hasGateway?label(gw):L"none/unknown");
@@ -73,6 +83,7 @@ static Snapshot collect(U stage) {
             for(U j=0;j<s.interfaces;j++) if(indices[j]==idx) newIndex=false;
             if(newIndex) indices[s.interfaces++]=idx;
             ++s.routes;
+            if(routeDetailCount<32) routeDetails[routeDetailCount++]={category(dst),masked(dst),prefix(mask),category(gw),masked(gw),idx,r[9],r[5]};
             if(!dst && !mask) ++s.defaults;
             if(category(dst)==1) ++s.hotspotRoutes;
             if(category(dst)!=4) ihu_log(L"[route %u] %s /%u via %s; interface %u; metric %u",i,label(dst),prefix(mask),label(gw),idx,r[9]);
@@ -87,3 +98,4 @@ static Snapshot collect(U stage) {
 }
 #endif
 }
+

@@ -16,12 +16,15 @@ tc.imports('coredll', [root/'ihu'/'openihu'/'spec'/'coredll.spec'])
 tc.cxx_imports('qt', root/'host'/'qt.imports')
 obj = str(out/'main.o')
 subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags + ['-I', str(root/'host'), '-Wall', '-Wframe-larger-than=3900', '-c', str(here/'main.cpp'), '-o', obj])
-exe = tc.link('SensusWireless.exe',[obj],['coredll','qt'])
+qr_obj = str(out/'qr.o')
+subprocess.check_call(tc.cc + tc.cflags + ['-DQR_CE','-Wall','-c', str(here/'qr'/'qrcodegen.c'), '-o',qr_obj])
+exe = tc.link('SensusWireless.exe',[obj,qr_obj],['coredll','qt'])
 pkg = out/'package'
 if pkg.exists(): shutil.rmtree(pkg)
 pkg.mkdir()
 shutil.copy(exe,pkg)
 (pkg/'qml').mkdir()
+shutil.copy(here/'qr'/'LICENSE.txt',pkg/'LICENSE-qrcodegen.txt')
 for n in ('main.qml','problem.qml'): shutil.copy(here/n,pkg/'qml'/n)
 for n in ('LICENSE','LICENSE-host.txt','LICENSE-sdk.txt','NOTICE.txt'):
     shutil.copy(root/n,pkg/(n if n.endswith('.txt') else n+'.txt'))
@@ -39,3 +42,4 @@ def icon(size,path):
 for n,size in [('icon',84),('app_pane',84),('mini',80),('tile',176)]: icon(size,pkg/(n+'.png'))
 subprocess.check_call([sys.executable,str(root/'tools'/'ihu-manifest.py'),str(here/'app.conf'),str(pkg)])
 print(pkg)
+

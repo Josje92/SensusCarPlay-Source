@@ -12,6 +12,34 @@ Item {
     property int exportStatus: 0
     property int beforeRoutes: -1; property int beforeDefaults: -1; property int beforeHotspot: -1
     property int afterRoutes: -1; property int afterDefaults: -1; property int afterHotspot: -1
+    property int detailStage: 0; property int detailEpoch: 0
+    property int rowKind: 0; property int rowAddrClass: 0; property int rowAddrMasked: 0
+    property int rowPrefix: 0; property int rowViaClass: 0; property int rowViaMasked: 0
+    property int rowInterface: 0; property int rowMetric: 0; property int rowType: 0; property int rowSerial: 0
+    property int ipReceived: 0; property int ipNoRoute: 0
+    property int adapterError: 0; property int routeError: 0; property int ipError: 0
+    property bool qrImageReady: qrImage.status === Image.Ready
+    property bool qrImageFailed: qrImage.status === Image.Error
+    property int qrEpoch: 0; property int qrSize: 0; property int qrError: 0
+    property int reportView: 0
+    property int qrMode: 0
+    property var baselineRows: []; property var hotspotRows: []
+    onDetailEpochChanged: {
+        if(detailStage===1) baselineRows=[]
+        if(detailStage===2) hotspotRows=[]
+    }
+    function addr(c,m) {
+        if(m>0) return ((m>>16)&255)+"."+((m>>8)&255)+"."+(m&255)+".*"
+        return ["any","hotspot","internal","private","local/multicast","other","unknown"][c] || "unknown"
+    }
+    onRowSerialChanged: {
+        var row = rowKind===1 ? "Adapter: "+addr(rowAddrClass,rowAddrMasked)+"/"+(rowPrefix===255?"?":rowPrefix)+" via "+addr(rowViaClass,rowViaMasked) : addr(rowAddrClass,rowAddrMasked)+"/"+rowPrefix+" via "+addr(rowViaClass,rowViaMasked)+" | if "+(rowInterface>>>0)+" | metric "+(rowMetric>>>0)+" | type "+rowType
+        if(detailStage===1) baselineRows=baselineRows.concat([row])
+        if(detailStage===2) hotspotRows=hotspotRows.concat([row])
+    }
+    function showQr(mode) {
+        qrMode=mode; reportView=3; root.probe(4+mode)
+    }
     signal wantsFullScreen()
     signal probe(int what)
     onSampleCountChanged: {
@@ -34,7 +62,7 @@ Item {
         Flickable {
             id: scroll
             anchors.fill: parent
-            visible: root.full === 1
+            visible: root.full === 1 && root.reportView === 0
             clip: true
             contentHeight: content.height+56
             Column {
@@ -42,7 +70,7 @@ Item {
                 x: 28; y: 24; width: panel.width-56
                 spacing: 15
                 Text { text: "Sensus Wireless"; color: "#f3f5f8"; font.pixelSize: 34; font.bold: true }
-                Text { text: "0.1.0  •  IHU 3.2  •  Network diagnostics"; color: "#94a9bb"; font.pixelSize: 19 }
+                Text { text: "0.2.0  •  IHU 3.2  •  Network diagnostics"; color: "#94a9bb"; font.pixelSize: 19 }
                 Text { width: parent.width; text: "Park the car. Unplug the phone and close CarPlay Full. No vehicle network settings are changed by this app."; color: "#e5bf74"; font.pixelSize: 21; wrapMode: Text.WordWrap }
                 Rectangle { width: parent.width; height: 1; color: "#35424c" }
                 Text { width: parent.width; text: "1. Turn off the car's Wi-Fi hotspot in Sensus settings, then return here."; color: "#e3e7ed"; font.pixelSize: 22; wrapMode: Text.WordWrap }
@@ -68,6 +96,23 @@ Item {
                     }
                 }
                 Text { width: parent.width; color: "#b7c8d6"; font.pixelSize: 20; wrapMode: Text.WordWrap; text: root.sampleCount===0?"No sample yet.":"Last sample "+root.sampleCount+"/20: "+(root.sampleStage===1?"baseline":"hotspot")+"\nAdapters: "+(root.adapterOk?root.adapters+" ("+root.privateAdapters+" private, "+root.internalAdapters+" internal)":"API unavailable")+"\nRoutes: "+(root.routeOk?root.routes+" across "+root.interfaces+" interface(s)":"API unavailable")+" · IP statistics: "+(root.ipOk?"available":"unavailable") }
+                Rectangle {
+                    width: parent.width; height: 65; radius: 8; color: "#245143"
+                    opacity: root.sampleCount>0?1:0.4
+                    Text { anchors.centerIn: parent; text: "Show report QR"; color: "white"; font.pixelSize: 24 }
+                    MouseArea { anchors.fill: parent; enabled: root.sampleCount>0; onClicked: root.showQr(0) }
+                }
+                Row {
+                    width: parent.width; spacing: 10
+                    Repeater {
+                        model: 2
+                        Rectangle {
+                            width: (content.width-10)/2; height: 58; radius: 8; color: "#2b3741"
+                            Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 20; text: index===0?"Baseline details":"Hotspot details" }
+                            MouseArea { anchors.fill: parent; onClicked: root.reportView=index+1 }
+                        }
+                    }
+                }
                 Text { width: parent.width; text: "A route alone does not prove that the phone can reach the IHU. No active connection test is performed."; color: "#91a4b3"; font.pixelSize: 18; wrapMode: Text.WordWrap }
                 Rectangle {
                     width: parent.width; height: 65; radius: 8; color: mx.pressed?"#40515e":"#2b3741"; opacity: root.exportStatus===4?0.45:1
@@ -75,6 +120,54 @@ Item {
                     MouseArea { id: mx; anchors.fill: parent; enabled: root.exportStatus!==4; onClicked: root.probe(3) }
                 }
                 Text { width: parent.width; color: root.exportStatus===1?"#86c7ac":"#a8b7c5"; font.pixelSize: 20; wrapMode: Text.WordWrap; text: root.exportStatus===1?"Saved to SensusWireless/wireless.log":root.exportStatus===2?"No writable USB drive.":root.exportStatus===3?"Export failed. Try another USB stick.":root.exportStatus===4?"Wait until the export finishes.":"Logs omit full IP addresses, network names and passwords." }
+            }
+        }
+        Flickable {
+            anchors.fill: parent; clip: true
+            visible: root.full===1 && root.reportView!==0
+            contentHeight: reportContent.height+40
+            Column {
+                id: reportContent
+                x: 24; y: 20; width: panel.width-48; spacing: 12
+                Rectangle {
+                    width: parent.width; height: 55; radius: 8; color: "#2b3741"
+                    Text { anchors.centerIn: parent; text: "‹ Back to diagnostics"; color: "white"; font.pixelSize: 22 }
+                    MouseArea { anchors.fill: parent; onClicked: root.reportView=0 }
+                }
+                Text { width: parent.width; color: "white"; font.pixelSize: 29; font.bold: true; text: root.reportView===3?"Offline report QR":root.reportView===1?"Baseline routes":"Hotspot routes" }
+                Text { visible: root.reportView===3; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 20; color: "#b7c8d6"; text: root.qrError?"Report too large or image write failed. Try baseline or hotspot separately.":root.qrImageFailed?"QR image could not load. Return and try again.":"Photograph the QR or scan it. It contains JSON only, no full IP addresses or passwords." }
+                Image {
+                    id: qrImage
+                    visible: root.reportView===3 && root.qrEpoch>0 && !root.qrError
+                    width: Math.min(parent.width,root.qrSize); height: width
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    source: root.qrEpoch>0?"../../data/report-"+(root.qrEpoch%2)+".bmp":""
+                    cache: false; smooth: false; fillMode: Image.PreserveAspectFit
+                }
+                Row {
+                    visible: root.reportView===3; width: parent.width; spacing: 8
+                    Repeater {
+                        model: 3
+                        Rectangle {
+                            width: (reportContent.width-16)/3; height: 56; radius: 8
+                            color: index===root.qrMode?"#245143":"#2b3741"
+                            Text { anchors.centerIn: parent; text: ["Both","Baseline","Hotspot"][index]; color: "white"; font.pixelSize: 21 }
+                            MouseArea { anchors.fill: parent; onClicked: root.showQr(index) }
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width; visible: root.reportView!==3; wrapMode: Text.WordWrap
+                    color: "#b7c8d6"; font.pixelSize: 19; text: "Masked private addresses. Interface, metric and route type as returned by the IHU."
+                }
+                Repeater {
+                    model: root.reportView===1?root.baselineRows:root.reportView===2?root.hotspotRows:[]
+                    Rectangle {
+                        width: reportContent.width; height: rowText.implicitHeight+20; color: index%2?"#17212b":"#202d36"; radius: 5
+                        Text { id: rowText; x: 10; y: 10; width: parent.width-20; text: modelData; color: "white"; font.pixelSize: 20; wrapMode: Text.WordWrap }
+                    }
+                }
+                Text { visible: root.reportView!==3 && (root.reportView===1?root.baselineRows.length:root.hotspotRows.length)===0; color: "#b7c8d6"; font.pixelSize: 22; text: "No route details captured yet." }
             }
         }
     }

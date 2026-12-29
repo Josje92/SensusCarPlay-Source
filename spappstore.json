@@ -6,15 +6,27 @@
     {
       "id": "0x000000F6",
       "name": "Sensus Wireless",
-      "version": "0.1.0",
-      "versionCode": 1,
-      "summary": "Experimental passive network diagnostics for wireless CarPlay. No wireless CarPlay session yet.",
+      "version": "0.2.0",
+      "versionCode": 2,
+      "summary": "Passive network diagnostics with on-screen baseline and hotspot routing details. No wireless CarPlay session yet.",
       "author": "Josje92",
-      "url": "packages/0x000000F6-0.1.0.zip",
-      "size": 40602,
-      "sha256": "a4c6b1222e287167fba8b3368341775233ed32e3c2ae75928c1101d9ff4b44dc",
+      "url": "packages/0x000000F6-0.2.0.zip",
+      "size": 54504,
+      "sha256": "8bc08ca56b0a1ec9fc7e2b0791dbdd5a7a015b37398e0792812c68d256b87c78",
       "ihu": [
         "3.2"
+      ],
+      "versions": [
+        {
+          "version": "0.1.0",
+          "versionCode": 1,
+          "url": "packages/0x000000F6-0.1.0.zip",
+          "size": 40602,
+          "sha256": "a4c6b1222e287167fba8b3368341775233ed32e3c2ae75928c1101d9ff4b44dc",
+          "ihu": [
+            "3.2"
+          ]
+        }
       ]
     }
   ]

@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   Offline JSON report and QR image. Only classified/masked network values. */
+#pragma once
+#include "qr/qrcodegen.h"
+namespace report {
+using U=unsigned;
+struct Sample {
+    bool valid; diag::Snapshot s; U ac,rc;
+    diag::AdapterDetail a[8]; diag::RouteDetail r[32];
+};
+static Sample samples[2];
+static void capture(U stage,const diag::Snapshot &s) {
+    if(stage<1 || stage>2) return;
+    Sample &p=samples[stage-1]; p.valid=true; p.s=s;
+    p.ac=diag::adapterDetailCount; p.rc=diag::routeDetailCount;
+    memcpy(p.a,diag::adapterDetails,p.ac*sizeof(p.a[0]));
+    memcpy(p.r,diag::routeDetails,p.rc*sizeof(p.r[0]));
+}
+static char data[4096]; static U len; static bool overflow;
+static void chr(char c) { if(len+1<sizeof data) data[len++]=c; else overflow=true; }
+static void str(const char *s) { while(*s) chr(*s++); }
+static void num(U x) {
+    char b[10]; U n=0;
+    do { b[n++]=(char)('0'+x%10);x/=10; }while(x);
+    while(n) chr(b[--n]);
+}
+static void arr(const U *x,U n) { chr('['); for(U i=0;i<n;i++) { if(i)chr(','); num(x[i]); } chr(']'); }
+static void sample(const Sample &p) {
+    if(!p.valid) { str("null"); return; }
+    const auto &s=p.s;
+    str("{\"err\":"); const U e[]={s.adapterError,s.routeError,s.ipError}; arr(e,3);
+    str(",\"counts\":"); const U v[]={s.adapters,s.privateAdapters,s.internalAdapters,s.routes,s.defaults,s.hotspotRoutes,s.interfaces,s.received,s.noRoute}; arr(v,9);
+    str(",\"adapters\":[");
+    for(U i=0;i<p.ac;i++) { if(i)chr(','); const auto &a=p.a[i]; U v[]={a.addrClass,a.addrMasked,a.mask,a.viaClass,a.viaMasked}; arr(v,5); }
+    str("],\"routes\":[");
+    for(U i=0;i<p.rc;i++) { if(i)chr(','); const auto &r=p.r[i]; U v[]={r.dstClass,r.dstMasked,r.prefix,r.viaClass,r.viaMasked,r.iface,r.metric,r.type}; arr(v,8); }
+    str("]}");
+}
+static bool json(U mode) {
+    len=0; overflow=false;
+    str("{\"v\":2,\"baseline\":"); if(mode==2) str("null"); else sample(samples[0]);
+    str(",\"hotspot\":"); if(mode==1) str("null"); else sample(samples[1]); chr('}'); data[len]=0;
+    return !overflow && (mode==1?samples[0].valid:mode==2?samples[1].valid:samples[0].valid||samples[1].valid);
+}
+static uint8_t tmp[qrcodegen_BUFFER_LEN_MAX],qr[qrcodegen_BUFFER_LEN_MAX];
+static void le(unsigned char *p,U x,U n) { for(U i=0;i<n;i++) { p[i]=(unsigned char)x;x>>=8; } }
+static bool write(HANDLE f,const void *p,DWORD n) { DWORD got=0;return WriteFile(f,p,n,&got,0)&&got==n; }
+// mode: 0 combined; 1 baseline only; 2 hotspot only. No files outside own data directory.
+static U image(const wchar_t *base,U mode,U version) {
+    if(!json(mode)) return 0;
+    if(!qrcodegen_encodeText(data,tmp,qr,qrcodegen_Ecc_MEDIUM,1,40,qrcodegen_Mask_AUTO,true)) return 0;
+    const U modules=(U)qrcodegen_getSize(qr), scale=600/(modules+8), dim=(modules+8)*scale;
+    const U stride=(dim*3+3)&~3u;
+    static unsigned char row[1804],header[54];
+    memset(header,0,sizeof header); header[0]='B';header[1]='M';
+    le(header+2,54+stride*dim,4);le(header+10,54,4);le(header+14,40,4);
+    le(header+18,dim,4);le(header+22,dim,4);le(header+26,1,2);le(header+28,24,2);le(header+34,stride*dim,4);
+    wchar_t path[320];wsprintfW(path,L"%sdata\\report-%u.bmp",base,version%2);
+    HANDLE f=CreateFileW(path,GENERIC_WRITE,0,0,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
+    if(f==INVALID_HANDLE_VALUE) return 0;
+    bool ok=write(f,header,54);
+    for(U y=0;y<dim&&ok;y++) {
+        memset(row,255,stride);
+        int my=(int)((dim-1-y)/scale)-4;
+        if(my>=0 && my<(int)modules) for(U x=0;x<dim;x++) {
+            int mx=(int)(x/scale)-4;
+            if(mx>=0 && mx<(int)modules && qrcodegen_getModule(qr,mx,my)) row[x*3]=row[x*3+1]=row[x*3+2]=0;
+        }
+        ok=write(f,row,stride);
+    }
+    ok=ok&&FlushFileBuffers(f);CloseHandle(f);
+    if(!ok) { DeleteFileW(path);return 0; }
+    return dim;
+}
+}

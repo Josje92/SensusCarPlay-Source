@@ -7,6 +7,7 @@ void operator delete(void *) noexcept {}
 void operator delete(void *, unsigned int) noexcept {}
 static wchar_t g_dir[260],g_base[260];
 #include "diagnostics.h"
+#include "report.h"
 #include "export.h"
 static volatile unsigned exportState=0;
 static DWORD exportThread(void *) {
@@ -92,6 +93,11 @@ public:
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
     void onProbe(int what) {
         if(last.state!=FULL || !shown) return;
+        if(what>=4 && what<=6) {
+            unsigned next=qrEpoch+1, dim=report::image(g_base,(unsigned)(what-4),next);
+            set("qrError",dim==0); if(dim) { qrEpoch=next; set("qrSize",dim); set("qrEpoch",qrEpoch); }
+            return;
+        }
         if(what==3) {
             if(__atomic_load_n(&exportState,__ATOMIC_ACQUIRE)==4) return;
             __atomic_store_n(&exportState,4u,__ATOMIC_RELEASE); set("exportStatus",4);
@@ -102,10 +108,28 @@ public:
         if((what!=1 && what!=2) || shots>=20 || __atomic_load_n(&exportState,__ATOMIC_ACQUIRE)==4) return;
         ++shots;
         diag::Snapshot s=diag::collect((unsigned)what);
+        report::capture((unsigned)what,s);
         set("adapterOk",s.adapterError==0); set("routeOk",s.routeError==0); set("ipOk",s.ipError==0);
         set("adapters",s.adapters); set("privateAdapters",s.privateAdapters); set("internalAdapters",s.internalAdapters);
         set("routes",s.routes); set("defaults",s.defaults); set("hotspotRoutes",s.hotspotRoutes); set("interfaces",s.interfaces);
-        set("sampleStage",what); set("sampleCount",shots);
+        set("sampleStage",what);
+        set("detailStage",what); set("detailEpoch",shots);
+        set("ipReceived",s.received); set("ipNoRoute",s.noRoute);
+        set("adapterError",s.adapterError); set("routeError",s.routeError); set("ipError",s.ipError);
+        for(unsigned i=0;i<diag::adapterDetailCount;i++) {
+            const auto &a=diag::adapterDetails[i];
+            set("rowKind",1); set("rowAddrClass",a.addrClass); set("rowAddrMasked",a.addrMasked);
+            set("rowPrefix",a.mask); set("rowViaClass",a.viaClass); set("rowViaMasked",a.viaMasked);
+            set("rowSerial",++rowSerial);
+        }
+        for(unsigned i=0;i<diag::routeDetailCount;i++) {
+            const auto &r=diag::routeDetails[i];
+            set("rowKind",2); set("rowAddrClass",r.dstClass); set("rowAddrMasked",r.dstMasked);
+            set("rowPrefix",r.prefix); set("rowViaClass",r.viaClass); set("rowViaMasked",r.viaMasked);
+            set("rowInterface",r.iface); set("rowMetric",r.metric); set("rowType",r.type);
+            set("rowSerial",++rowSerial);
+        }
+        set("sampleCount",shots);
     }
     void begin() { look(); settle=20; startTimer(100,Qt::CoarseTimer); }
 protected:
@@ -135,7 +159,7 @@ private:
         if(visible) { view->as<QWindow>()->show(); view->as<QWindow>()->requestActivate(); }
         else view->as<QWindow>()->hide();
     }
-    QQuickView *view; Layout last; bool shown; int described,settle; unsigned shots,reportedExport=0;
+    QQuickView *view; Layout last; bool shown; int described,settle; unsigned shots,reportedExport=0,rowSerial=0,qrEpoch=0;
 };
 static void tile_metacall(QObject *o,QMetaObject::Call c,int id,void **a) {
     if(c!=QMetaObject::InvokeMetaMethod) return;
@@ -194,7 +218,7 @@ extern "C" int ihu_main(void) {
     wsprintfW(path,L"%sdata\\wireless.log",g_base);
     HANDLE old=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(old!=INVALID_HANDLE_VALUE) { DWORD size=GetFileSize(old,0); CloseHandle(old); if(size>150000) DeleteFileW(path); }
-    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.1.0; diagnostic-only");
+    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.2.0; diagnostic-only");
     read_arguments();
     qInstallMessageHandler(on_qt_message);
     new(ihu_alloc(1024)) QGuiApplication(g_argc,g_argv,0x050100);
@@ -217,3 +241,4 @@ extern "C" int ihu_main(void) {
     shell->begin();
     return QGuiApplication::exec();
 }
+
