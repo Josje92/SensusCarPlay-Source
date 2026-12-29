@@ -2,6 +2,7 @@
    Offline JSON report and QR image. Only classified/masked network values. */
 #pragma once
 #include "qr/qrcodegen.h"
+#include "probe.h"
 namespace report {
 using U=unsigned;
 struct Sample {
@@ -38,6 +39,11 @@ static void sample(const Sample &p) {
 }
 static bool json(U mode) {
     len=0; overflow=false;
+    if(mode==3) {
+        str("{\"v\":3,\"tests\":[");
+        for(U i=0;i<probe::count;i++) {if(i)chr(',');const auto &r=probe::history[i];const U a[]={r.stage,r.err,r.addr,r.routeCount,r.hotspotRoutes,r.defaults,r.accepted,r.http,r.peer,r.syn,r.established,r.reverse,r.reverseErr,r.elapsed,r.tcpTableOk};arr(a,15);}
+        str("]}"); data[len]=0; return !overflow && probe::count;
+    }
     str("{\"v\":2,\"baseline\":"); if(mode==2) str("null"); else sample(samples[0]);
     str(",\"hotspot\":"); if(mode==1) str("null"); else sample(samples[1]); chr('}'); data[len]=0;
     return !overflow && (mode==1?samples[0].valid:mode==2?samples[1].valid:samples[0].valid||samples[1].valid);

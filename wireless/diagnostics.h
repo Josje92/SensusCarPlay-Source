@@ -31,13 +31,14 @@ struct AdapterDetail { U addrClass, addrMasked, mask, viaClass, viaMasked; };
 static RouteDetail routeDetails[32];
 static AdapterDetail adapterDetails[8];
 static U routeDetailCount,adapterDetailCount;
+static U privateAddress; // runtime only; never included in log / report
 #ifndef DIAG_HOST
 static const wchar_t *label(U a) {
     static const wchar_t *k[]={L"default/any",L"known hotspot",L"internal",L"private",L"local/multicast",L"other"};
     return k[category(a)];
 }
 static Snapshot collect(U stage) {
-    routeDetailCount=adapterDetailCount=0;
+    routeDetailCount=adapterDetailCount=0; privateAddress=0; bool preferred=false;
     Snapshot s={}; s.adapterError=s.routeError=s.ipError=~0u;
     HANDLE lib=LoadLibraryW(L"iphlpapi.dll");
     if(!lib) { ihu_log(L"[snapshot %u] iphlpapi unavailable",stage); return s; }
@@ -64,7 +65,7 @@ static Snapshot collect(U stage) {
             bool hasGateway=parse((const char*)p+0x1d8,gw) && gw!=0;
             U mask=0; bool hasMask=parse((const char*)p+0x1c0,mask);
             if(adapterDetailCount<8) adapterDetails[adapterDetailCount++]={valid?category(ip):6,valid?masked(ip):0,hasMask?prefix(mask):255,hasGateway?category(gw):0,hasGateway?masked(gw):0};
-            if(valid && (category(ip)==1 || category(ip)==3)) ++s.privateAdapters;
+            if(valid && (category(ip)==1 || category(ip)==3)) { ++s.privateAdapters; if(!privateAddress || (!preferred && hasGateway)) {privateAddress=ip;preferred=hasGateway;} }
             if(valid && category(ip)==2) ++s.internalAdapters;
             ihu_log(L"[adapter %u] address %s; gateway %s",i,valid?label(ip):L"unknown",hasGateway?label(gw):L"none/unknown");
             const unsigned char *next=*(const unsigned char *const*)p;

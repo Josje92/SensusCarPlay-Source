@@ -22,6 +22,10 @@ Item {
     property bool qrImageFailed: qrImage.status === Image.Error
     property int qrEpoch: 0; property int qrSize: 0; property int qrError: 0
     property int reportView: 0
+    property int netActive: 0; property int netAddr: 0; property int netStage: 0; property int netErr: 0
+    property int netAccepted: 0; property int netHttp: 0; property int netSyn: 0; property int netEstablished: 0; property int netTcpTable: 0
+    property int netReverse: 0; property int netReverseErr: 0; property int netElapsed: 0; property int netCount: 0
+    function netIp(n) { return ((n>>>24)&255)+"."+((n>>>16)&255)+"."+((n>>>8)&255)+"."+(n&255) }
     property int qrMode: 0
     property var baselineRows: []; property var hotspotRows: []
     onDetailEpochChanged: {
@@ -70,8 +74,12 @@ Item {
                 x: 28; y: 24; width: panel.width-56
                 spacing: 15
                 Text { text: "Sensus Wireless"; color: "#f3f5f8"; font.pixelSize: 34; font.bold: true }
-                Text { text: "0.2.0  •  IHU 3.2  •  Network diagnostics"; color: "#94a9bb"; font.pixelSize: 19 }
+                Text { text: "0.3.0  •  IHU 3.2  •  Network test suite"; color: "#94a9bb"; font.pixelSize: 19 }
                 Text { width: parent.width; text: "Park the car. Unplug the phone and close CarPlay Full. No vehicle network settings are changed by this app."; color: "#e5bf74"; font.pixelSize: 21; wrapMode: Text.WordWrap }
+                Rectangle { width: parent.width; height: 65; radius: 8; color: "#245143"
+                    Text { anchors.centerIn: parent; text: "Run connectivity tests"; color: "white"; font.pixelSize: 24 }
+                    MouseArea { anchors.fill: parent; onClicked: root.reportView=4 }
+                }
                 Rectangle { width: parent.width; height: 1; color: "#35424c" }
                 Text { width: parent.width; text: "1. Turn off the car's Wi-Fi hotspot in Sensus settings, then return here."; color: "#e3e7ed"; font.pixelSize: 22; wrapMode: Text.WordWrap }
                 Rectangle {
@@ -113,7 +121,7 @@ Item {
                         }
                     }
                 }
-                Text { width: parent.width; text: "A route alone does not prove that the phone can reach the IHU. No active connection test is performed."; color: "#91a4b3"; font.pixelSize: 18; wrapMode: Text.WordWrap }
+                Text { width: parent.width; text: "A route alone does not prove that the phone can reach the IHU. Use Run connectivity tests above to verify reachability."; color: "#91a4b3"; font.pixelSize: 18; wrapMode: Text.WordWrap }
                 Rectangle {
                     width: parent.width; height: 65; radius: 8; color: mx.pressed?"#40515e":"#2b3741"; opacity: root.exportStatus===4?0.45:1
                     Text { anchors.centerIn: parent; text: root.exportStatus===4?"Exporting…":"Export log to USB"; color: "white"; font.pixelSize: 23 }
@@ -123,8 +131,43 @@ Item {
             }
         }
         Flickable {
+            anchors.fill: parent; clip: true; visible: root.full===1 && root.reportView===4
+            contentHeight: testPanel.height+40
+            Column {
+                id: testPanel; x: 24; y: 20; width: panel.width-48; spacing: 12
+                Rectangle { width: parent.width; height: 55; radius: 8; color: "#2b3741"
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 22; text: "‹ Back to diagnostics" }
+                    MouseArea { anchors.fill: parent; onClicked: { root.probe(9); root.reportView=0 } }
+                }
+                Text { text: "Connectivity tests"; color: "white"; font.pixelSize: 32; font.bold: true }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#e5bf74"; font.pixelSize: 20; text: "Parked only. Close CarPlay Full. Use Bluetooth internet and connect your iPad to Volvo Wi-Fi. Test runs for 120 seconds or until stopped." }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: root.netActive?"#75402c":"#245143"
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 24; text: root.netActive?"Stop & save test":"Start test" }
+                    MouseArea { anchors.fill: parent; onClicked: root.probe(root.netActive?9:8) }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "#b7c8d6"; text: root.netStage===0?"Ready":root.netStage===4?"Setup failed: "+root.netErr+(root.netErr===3?" (no private adapter)":""):root.netActive?"Listening • "+(120-root.netElapsed)+"s left":"Test saved" }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "white"; text: root.netActive?"Open in iPad Safari:\nhttp://"+root.netIp(root.netAddr)+":18765/":"Start to show the private test URL." }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#a8c9dc"; font.pixelSize: 22; text: "TCP accepted: "+root.netAccepted+"  •  HTTP replies: "+root.netHttp+"\nTCP SYN / established peak: "+(root.netTcpTable?root.netSyn+" / "+root.netEstablished:"unavailable") }
+                Rectangle { width: parent.width; height: 1; color: "#35424c" }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 23; color: "white"; text: "Optional Mac return test"; font.bold: true }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 19; color: "#b7c8d6"; text: "Connect Mac to Volvo Wi-Fi and run the test server from the repo. Select its IP's last number (192.168.55.x)." }
+                Row { spacing: 8; width: parent.width
+                    Rectangle { width: 75; height: 54; radius: 6; color: "#2b3741"; Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 28; text: "−" } MouseArea { anchors.fill: parent; onClicked: macHost.n=Math.max(2,macHost.n-1) } }
+                    Rectangle { id: macHost; property int n: 9; width: 195; height: 54; radius: 6; color: "#19252e"; Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 22; text: "192.168.55."+macHost.n } }
+                    Rectangle { width: 75; height: 54; radius: 6; color: "#2b3741"; Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 28; text: "+" } MouseArea { anchors.fill: parent; onClicked: macHost.n=Math.min(14,macHost.n+1) } }
+                    Rectangle { width: Math.max(100,testPanel.width-369); height: 54; radius: 6; color: "#254965"; opacity: root.netActive?1:0.4; Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 21; text: "Test" } MouseArea { anchors.fill: parent; enabled: root.netActive; onClicked: root.probe(100+macHost.n) } }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 20; color: "#a8c9dc"; text: "Return: "+(["Not run","Connecting","TCP connected","Waiting HTTP","HTTP OK","Socket error","Timeout","Invalid reply"][root.netReverse]||"Unknown")+" ("+root.netReverseErr+")" }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: "#245143"; opacity: root.netCount>0?1:0.45
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 24; text: "Show test QR ("+root.netCount+")" }
+                    MouseArea { anchors.fill: parent; enabled: root.netCount>0; onClicked: {root.probe(9);root.showQr(3)} }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 18; color: "#91a4b3"; text: "No firewall, route, Bluetooth or DIM changes. Test IP shown locally only; QR contains masked addresses and results." }
+            }
+        }
+        Flickable {
             anchors.fill: parent; clip: true
-            visible: root.full===1 && root.reportView!==0
+            visible: root.full===1 && root.reportView!==0 && root.reportView!==4
             contentHeight: reportContent.height+40
             Column {
                 id: reportContent
@@ -147,11 +190,11 @@ Item {
                 Row {
                     visible: root.reportView===3; width: parent.width; spacing: 8
                     Repeater {
-                        model: 3
+                        model: 4
                         Rectangle {
-                            width: (reportContent.width-16)/3; height: 56; radius: 8
+                            width: (reportContent.width-24)/4; height: 56; radius: 8
                             color: index===root.qrMode?"#245143":"#2b3741"
-                            Text { anchors.centerIn: parent; text: ["Both","Baseline","Hotspot"][index]; color: "white"; font.pixelSize: 21 }
+                            Text { anchors.centerIn: parent; text: ["Both","Baseline","Hotspot","Tests"][index]; color: "white"; font.pixelSize: 21 }
                             MouseArea { anchors.fill: parent; onClicked: root.showQr(index) }
                         }
                     }

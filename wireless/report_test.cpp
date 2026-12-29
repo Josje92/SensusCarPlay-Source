@@ -39,6 +39,15 @@ int main(int argc,char **argv) {
     FILE *f=fopen((base/"data/report.json").c_str(),"wb");assert(f);fputs(report::data,f);fclose(f);
     assert(report::image(w.c_str(),1,2)>0);assert(strstr(report::data,"\"hotspot\":null"));
     assert(report::image(w.c_str(),2,3)>0);assert(strstr(report::data,"\"baseline\":null"));
+    probe::Result r={2,0,0xac140a,18,2,1,1,1,1,1,1,4,0,12,1};
+    assert(probe::target(2)&&probe::target(14)&&!probe::target(1)&&!probe::target(15));
+    assert(probe::guest(0xac140a05)&&!probe::guest(0xc6122201));
+    assert(probe::headerComplete("GET / HTTP/1.0\r\n\r\n",18));
+    assert(probe::marker("HTTP/1.0 200 OK\r\nSENSUS MAC OK",30));
+    assert(!probe::marker("not a result",12));
+    probe::record(r);assert(report::image(w.c_str(),3,2)>0);assert(strstr(report::data,"\"v\":3,\"tests\""));
+    assert(strstr(report::data,"18,2,1,1,1,1,1,1,4,0,12"));
+    FILE *g=fopen((base/"data/tests.json").c_str(),"wb");assert(g);fputs(report::data,g);fclose(g);
     // Re-create combined report for decode check.
     assert(report::image(w.c_str(),0,1)>0);
 }

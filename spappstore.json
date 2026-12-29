@@ -6,17 +6,27 @@
     {
       "id": "0x000000F6",
       "name": "Sensus Wireless",
-      "version": "0.2.0",
-      "versionCode": 2,
-      "summary": "Passive network diagnostics with on-screen baseline and hotspot routing details. No wireless CarPlay session yet.",
+      "version": "0.3.0",
+      "versionCode": 3,
+      "summary": "Opt-in local TCP and HTTP tests, route diagnostics and offline QR results. No CarPlay changes.",
       "author": "Josje92",
-      "url": "packages/0x000000F6-0.2.0.zip",
-      "size": 54504,
-      "sha256": "8bc08ca56b0a1ec9fc7e2b0791dbdd5a7a015b37398e0792812c68d256b87c78",
+      "url": "packages/0x000000F6-0.3.0.zip",
+      "size": 59625,
+      "sha256": "157c1715b5a2897dec3999c80946d6b0dfbb75a8fa32d2e69e691d287bf892d5",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.2.0",
+          "versionCode": 2,
+          "url": "packages/0x000000F6-0.2.0.zip",
+          "size": 54504,
+          "sha256": "8bc08ca56b0a1ec9fc7e2b0791dbdd5a7a015b37398e0792812c68d256b87c78",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.0",
           "versionCode": 1,

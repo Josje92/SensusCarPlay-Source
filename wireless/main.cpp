@@ -93,7 +93,10 @@ public:
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
     void onProbe(int what) {
         if(last.state!=FULL || !shown) return;
-        if(what>=4 && what<=6) {
+        if(what==8) { if(!probe::active) {auto s=diag::collect(2);report::capture(2,s);probe::begin(s);updateProbe();} return; }
+        if(what==9) {probe::finish(5);updateProbe();return;}
+        if(what>=102 && what<=114) {probe::reverse(what-100);updateProbe();return;}
+        if(what>=4 && what<=7) {
             unsigned next=qrEpoch+1, dim=report::image(g_base,(unsigned)(what-4),next);
             set("qrError",dim==0); if(dim) { qrEpoch=next; set("qrSize",dim); set("qrEpoch",qrEpoch); }
             return;
@@ -135,10 +138,18 @@ public:
 protected:
     void timerEvent(QTimerEvent *) override {
         if(settle>0) { --settle; look(); }
+        if(probe::active) {look();if(last.state!=FULL||!shown)probe::finish(5);else probe::tick();}
+        updateProbe();
         unsigned e=__atomic_load_n(&exportState,__ATOMIC_ACQUIRE);
         if(e!=reportedExport) { reportedExport=e; set("exportStatus",e); }
     }
 private:
+    void updateProbe() {
+        const auto &r=probe::result;
+        set("netActive",probe::active);set("netAddr",probe::addr);set("netStage",r.stage);set("netErr",r.err);
+        set("netAccepted",r.accepted);set("netHttp",r.http);set("netSyn",r.syn);set("netEstablished",r.established);set("netTcpTable",r.tcpTableOk);
+        set("netReverse",r.reverse);set("netReverseErr",r.reverseErr);set("netElapsed",r.elapsed);set("netCount",probe::count);
+    }
     void set(const char *name,int v) { QObject *r=reinterpret_cast<QObject*>(view->rootObject()); if(r) r->setProperty(name,QVariant(v)); }
     void look() {
         Layout l=(reinterpret_cast<SystemUi*>(sysui)->*ivi_layout)();
@@ -218,7 +229,7 @@ extern "C" int ihu_main(void) {
     wsprintfW(path,L"%sdata\\wireless.log",g_base);
     HANDLE old=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(old!=INVALID_HANDLE_VALUE) { DWORD size=GetFileSize(old,0); CloseHandle(old); if(size>150000) DeleteFileW(path); }
-    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.2.0; diagnostic-only");
+    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.3.0; bounded network tests");
     read_arguments();
     qInstallMessageHandler(on_qt_message);
     new(ihu_alloc(1024)) QGuiApplication(g_argc,g_argv,0x050100);
