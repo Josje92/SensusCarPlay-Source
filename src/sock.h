@@ -14,6 +14,9 @@ namespace sock {
 using S=long;
 enum : long { None=-1 };
 struct Address { alignas(4) unsigned char b[28]; };       // sockaddr_in6
+#ifdef SENSUS_WIRELESS_PROTO
+static unsigned bindAddress; // host byte order, selected private adapter only
+#endif
 static bool four;                                         // IPv4: set before the first socket
 static unsigned size() { return four ? 16 : 28; }
 // From the same machine?
@@ -135,6 +138,10 @@ static S door(unsigned port,bool udp) {
     const S s=raw(udp);
     if(s==None) return None;
     Address a=any();
+#ifdef SENSUS_WIRELESS_PROTO
+    if(!four || !bindAddress){close(s);return None;}
+    for(unsigned i=0;i<4;i++)a.b[4+i]=(unsigned char)(bindAddress>>(24-8*i));
+#endif
     setPort(a,port);
     if(!bind(s,a) || (!udp && !listen(s))) { close(s); return None; }
     return s;

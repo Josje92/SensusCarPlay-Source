@@ -26,7 +26,11 @@ static const char MapUrl[]="maps:/car/instrumentcluster?showCompass=no&showETA=y
 static const char ListType[]="application/x-apple-binary-plist";
 enum : unsigned { Width=748, Height=856, MapWidth=640, MapHeight=480 };
 static bool openDoors() {
+#ifdef SENSUS_WIRELESS_PROTO
+    for(unsigned base=52300;base<52400;base+=20) {
+#else
     for(unsigned base=52100;base<52200;base+=20) {
+#endif
         unsigned i=0;
         for(;i<Doors;i++) if((door[i]=sock::door(port[i]=base+i,i>=Clock))==None) break;
         if(i==Doors) return true;
@@ -59,6 +63,10 @@ static void onTime() {
     Address from;
     const int n=sock::receiveFrom(door[Clock],p,sizeof p,from);
     if(n<32) return;
+#ifdef SENSUS_WIRELESS_PROTO
+    unsigned peer=(unsigned)from.b[4]<<24|(unsigned)from.b[5]<<16|(unsigned)from.b[6]<<8|from.b[7];
+    if(!experiment::privateIp(peer))return;
+#endif
     heard=GetTickCount();
     if(p[1]==210) {
         u8 a[32]={0x80,211,0,7};
@@ -245,7 +253,11 @@ static void device(Node *to,const char *id,const char *name,const u8 *d,unsigned
 }
 static char macText[18];
 static void makeMac() { const char *h="0123456789ABCDEF"; for(int i=0;i<6;i++) { macText[3*i]=h[pairing::me.mac[i]>>4]; macText[3*i+1]=h[pairing::me.mac[i]&15]; macText[3*i+2]=i<5?':':0; } }
+#ifdef SENSUS_WIRELESS_PROTO
+static const char Name[]="Sensus Wireless Test",Version[]="950.7.1";
+#else
 static const char Name[]="SensusCarPlay",Version[]="950.7.1";
+#endif
 static const Big Features=0x6144540380ull;
 static unsigned info() {
     w.clear();
@@ -775,6 +787,10 @@ static void step(unsigned ms) {
         Address from;
         const S s=sock::accept(door[i],from);
         if(s==None) continue;
+#ifdef SENSUS_WIRELESS_PROTO
+        unsigned peer=(unsigned)from.b[4]<<24|(unsigned)from.b[5]<<16|(unsigned)from.b[6]<<8|from.b[7];
+        if(!experiment::privateIp(peer)){sock::close(s);continue;}
+#endif
         sock::direct(s);
         if(i==Control) {
             Line *l=0;

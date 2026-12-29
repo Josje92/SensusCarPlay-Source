@@ -28,6 +28,9 @@ static volatile U onSince,began,refused;                  // refused: it was tol
 static U reads,readAt;
 static U question,nameAt,modeAt,switchAt,switches;
 static bool opened,useless;
+#ifdef SENSUS_WIRELESS_PROTO
+static volatile U requestError; // read result code only, no raw command payloads
+#endif
 static U word(const u8 *p) { return p[0]|p[1]<<8|p[2]<<16|(U)p[3]<<24; }
 static bool library() {
     HANDLE s=LoadLibraryW(L"NStandardLib.dll"),i=LoadLibraryW(L"IPILib.dll");
@@ -55,6 +58,9 @@ static DWORD ask(void*) {
     static const U on=2;
     const U q=question,t=GetTickCount();
     const int e=q==2 ? api.request(api.telematics,(int)Mode,0,0,2,4,(const u8*)&on) : api.request(api.telematics,(int)(q>=Read ? more[q-Read] : q ? Mode : Name),0,0,0,0,0);
+#ifdef SENSUS_WIRELESS_PROTO
+    if(e) requestError=(U)e;
+#endif
     if(q>=Read) { ihu_log(L"[hotspot] asked for %x: %d (0 is good), %u ms",more[q-Read],e,GetTickCount()-t); __atomic_store_n(&asking,0u,__ATOMIC_RELEASE); return 0; }
     static int told[3]={-1,-1,-1};
     if(e!=told[q] || q==2) { told[q]=e; ihu_log(L"[hotspot] %s: %d (0 is good), %u ms",q==2 ? L"told to go on" : q ? L"asked whether it is on" : L"asked for its name",e,GetTickCount()-t); }
@@ -169,27 +175,43 @@ static void step() {
     if(!opened && !useless) opened=openBox();
     if(opened && !__atomic_load_n(&asking,__ATOMIC_ACQUIRE)) {
         int q=-1;
+#ifdef SENSUS_WIRELESS_PROTO
+        if(mode==0 && !switches) { q=2; ++switches; switchAt=t; modeAt=t-1000; }
+#else
         if((mode==0 || mode==1) && switches<2 && (!switches || t-switchAt>15000)) { q=2; ++switches; switchAt=t; modeAt=t-1000; }
+#endif
         else if(!modeAt || (int)(t-modeAt)>(mode==2 ? 10000 : 2000)) { q=1; modeAt=t|1; }
         else if(!nameAt || (int)(t-nameAt)>5000) { q=0; nameAt=t|1; }
         // Last, when all that is needed is there: a question that is never answered would hold up the others
+#ifndef SENSUS_WIRELESS_PROTO
         if(q<0 && known && mode==2 && reads<Mores && (!readAt || (int)(t-readAt)>1000)) { q=(int)(Read+reads++); readAt=t|1; }
+#endif
         if(q>=0) { asking=1; question=(U)q; HANDLE h=CreateThread(0,0,ask,0,0,0); if(h) CloseHandle(h); else asking=0; }
     }
+#ifdef SENSUS_WIRELESS_PROTO
+    if(switches==1 && mode!=2 && t-switchAt>15000 && !refused) { refused=1; ihu_log(L"[hotspot] the car does not switch it on"); }
+#else
     if(switches==2 && mode!=2 && t-switchAt>15000 && !refused) { refused=1; ihu_log(L"[hotspot] the car does not switch it on"); }
+#endif
     if(opened) {
         U got=0;
         const int r=api.receive(box,m,sizeof m,&got,100);  // 0 a message, 3 none
         if(!r) answered(m,got<sizeof m ? got : (U)sizeof m); else if(r!=3) Sleep(100);
     } else Sleep(100);
+#ifndef SENSUS_WIRELESS_PROTO
     if(!known) overhear();
+#endif
 }
 static DWORD run(void*) { while(!over) step(); return 0; }
 // Name and password are known and it is on the air, or nobody can say whether
 static bool ready() {
     if(!__atomic_load_n(&known,__ATOMIC_ACQUIRE)) return false;
     const U t=GetTickCount();
+#ifdef SENSUS_WIRELESS_PROTO
+    return mode==2 && t-onSince>=4000;
+#else
     return mode==2 ? t-onSince>=4000 : mode<0 && began && (int)(t-began)>12000;
+#endif
 }
 // For the app: 0 it is being found out, 1 ready, 2 the car does not tell, 3 it does not go on
 static U state() { return ready() ? 1 : refused ? 3 : began && !known && (int)(GetTickCount()-began)>20000 ? 2 : 0; }

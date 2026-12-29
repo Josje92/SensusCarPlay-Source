@@ -8,6 +8,7 @@ void operator delete(void *, unsigned int) noexcept {}
 static wchar_t g_dir[260],g_base[260];
 #include "diagnostics.h"
 #include "report.h"
+#include "prototype_ui.h"
 #include "export.h"
 static volatile unsigned exportState=0;
 static DWORD exportThread(void *) {
@@ -93,14 +94,17 @@ public:
     void onFull() { if(sysui && last.state==TILE) ivi.full_screen(sysui); }
     void onProbe(int what) {
         if(last.state!=FULL || !shown) return;
+        if(what==17){prototype_ui::stop(1);return;}
+        if(what==15||what==16){if(!probe::active&&__atomic_load_n(&hardware::runState,__ATOMIC_ACQUIRE)!=1)prototype_ui::start(g_dir,(unsigned)(what-14));publishPrototype();return;}
+        if(prototype_ui::active)return;
         if(what==10){if(!probe::active)hardware::start();return;}
         if(what>=11&&what<=13){if(!probe::active){auto s=diag::collect((unsigned)(what-10));hardware::capture((unsigned)(what-11),s);updateHardware();}return;}
         if(what==14 && __atomic_load_n(&hardware::runState,__ATOMIC_ACQUIRE)==1) return;
         if(what==8) { if(!probe::active) {auto s=diag::collect(2);report::capture(2,s);probe::begin(s);updateProbe();} return; }
         if(what==9) {probe::finish(5);updateProbe();return;}
         if(what>=102 && what<=114) {probe::reverse(what-100);updateProbe();return;}
-        if((what>=4 && what<=7)||what==14) {
-            unsigned next=qrEpoch+1, dim=report::image(g_base,what==14?4u:(unsigned)(what-4),next);
+        if((what>=4 && what<=7)||what==14||what==18) {
+            unsigned next=qrEpoch+1, dim=report::image(g_base,what==18?5u:what==14?4u:(unsigned)(what-4),next);
             set("qrError",dim==0); if(dim) { qrEpoch=next; set("qrSize",dim); set("qrEpoch",qrEpoch); }
             return;
         }
@@ -142,11 +146,13 @@ protected:
     void timerEvent(QTimerEvent *) override {
         if(settle>0) { --settle; look(); }
         if(probe::active) {look();if(last.state!=FULL||!shown)probe::finish(5);else probe::tick();}
-        updateProbe();updateHardware();
+        if(prototype_ui::active){look();prototype_ui::tick(last.state==FULL&&shown);}
+        publishPrototype();updateProbe();updateHardware();
         unsigned e=__atomic_load_n(&exportState,__ATOMIC_ACQUIRE);
         if(e!=reportedExport) { reportedExport=e; set("exportStatus",e); }
     }
 private:
+    void publishPrototype(){const auto &r=prototype_ui::last;set("ptActive",prototype_ui::active);set("ptStopping",prototype_ui::stopping);set("ptCount",experiment::count);set("ptElapsed",r.elapsed);set("ptReceiver",r.receiver);set("ptReceiverError",r.receiverError);set("ptBt",r.bt);set("ptBtError",r.btError);set("ptApMode",r.apMode);set("ptApKnown",r.apKnown);set("ptApChanged",r.apChanged);set("ptApError",r.apError);set("ptPort",r.port);set("ptBonjour",r.bonjour);set("ptDiscovered",r.discovered);set("ptSyn",r.syn);set("ptJoined",r.joined);set("ptSession",r.session);set("ptLive",r.live);set("ptMain",r.main);set("ptMap",r.map);set("ptLaunchError",r.launchError);}
     void updateHardware() {
         unsigned status=__atomic_load_n(&hardware::runState,__ATOMIC_ACQUIRE);
         set("hwStatus",status);
@@ -238,7 +244,7 @@ extern "C" int ihu_main(void) {
     wsprintfW(path,L"%sdata\\wireless.log",g_base);
     HANDLE old=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
     if(old!=INVALID_HANDLE_VALUE) { DWORD size=GetFileSize(old,0); CloseHandle(old); if(size>150000) DeleteFileW(path); }
-    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.4.0; read-only capability survey");
+    ihu_log_to_file(path); ihu_log(L"Sensus Wireless 0.5.0; manual wireless prototype");
     read_arguments();
     qInstallMessageHandler(on_qt_message);
     new(ihu_alloc(1024)) QGuiApplication(g_argc,g_argv,0x050100);

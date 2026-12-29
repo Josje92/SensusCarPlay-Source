@@ -1,6 +1,19 @@
-# Sensus Wireless — diagnostics 0.4.0
+# Sensus Wireless — prototype 0.5.0
 
-Experimental independent diagnostics for Volvo IHU 3.2. Park before use; third-party software can cause head-unit failures. This is not a wireless CarPlay receiver. Existing CarPlay apps, vehicle network settings, Bluetooth configuration, firewall, DIM and audio are not modified.
+Experimental independent diagnostics for Volvo IHU 3.2. Park before use; third-party software can cause head-unit failures. The optional prototype attempts an actual wireless CarPlay handshake without rendering or playing sound. Earlier diagnostic views remain available. No firewall, internet-source, factory CarPlay, DIM or audio changes.
+
+## Wireless CarPlay test (new in 0.5.0)
+
+Refresh the existing Homebrew repository and install 0.5.0. Park, unplug the iPhone, close CarPlay Full and leave Bluetooth and Wi-Fi on. Choose **Wireless CarPlay test** and:
+
+1. With Bluetooth internet sharing disabled in Sensus, start A. Unlock the iPhone and accept a CarPlay pairing request if shown.
+2. Wait up to three minutes or stop manually. If necessary, manually enable Bluetooth internet as the car's internet source, then return and start B. The two buttons label the intended conditions, not verified vehicle settings.
+3. Stop and show the wireless test QR. It retains up to four completed runs in this app process. Photograph it. Restore the original hotspot and internet settings afterward; the app may have turned on the hotspot through the upstream known AP-setting command.
+
+This prototype uses the upstream iAP2/Bluetooth service, vehicle authentication chip, pairing and RTSP receiver. It requests a hotspot only once if reported off, and advertises/listens only on a detected private IPv4 interface. No separate AP driver was demonstrated. It reports Bonjour discovery but does not actively invite a detected phone over HTTP. If there is no private interface, no listener is opened; the firewall is not altered, so the session may still be blocked. No display output, no audio output, no process patches, no autostart, no firmware changes. A successfully negotiated session does not mean usable wireless CarPlay yet. Pairing identities are stored in the app's own data directory. Stop before driving; if stopping fails, restart Sensus while parked.
+
+The v5 QR contains up to four rows in `runs`, ordered as in `experiment::Result` in prototype_status.h. It exports counters/error codes, not credentials, phone identities or full IP addresses. The experiments have a 180-second limit, five-second UI heartbeat lease and ten-second stop grace. Both helpers share upstream receiver exclusion locks. The ARM build is validated, but the prototype has not been tested on actual vehicle hardware.
+
 
 ## Wi-Fi capability survey (new in 0.4.0)
 

@@ -4,6 +4,7 @@
 #include "qr/qrcodegen.h"
 #include "probe.h"
 #include "hardware.h"
+#include "prototype_status.h"
 namespace report {
 using U=unsigned;
 struct Sample {
@@ -40,6 +41,9 @@ static void sample(const Sample &p) {
 }
 static bool json(U mode) {
     len=0; overflow=false;
+    if(mode==5) {
+        str("{\"v\":5,\"runs\":[");for(U i=0;i<experiment::count;i++){if(i)chr(',');const auto &r=experiment::history[i];const U a[]={r.mode,r.reason,r.elapsed,r.receiver,r.receiverError,r.bt,r.btError,r.apMode,r.apKnown,r.apChanged,r.apError,r.privatePrefix,r.routes,r.hotspotRoutes,r.port,r.syn,r.established,r.bonjour,r.bonjourError,r.discovered,r.joined,r.paired,r.verified,r.chip,r.session,r.live,r.events,r.main,r.map,r.broken,r.launchError,r.forced};arr(a,32);}str("]}");data[len]=0;return experiment::count&&!overflow;
+    }
     if(mode==4) {
         const auto &h=hardware::inventory;
         str("{\"v\":4,\"hw\":");

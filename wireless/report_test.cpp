@@ -51,6 +51,11 @@ int main(int argc,char **argv) {
     hardware::inventory.valid=true;hardware::inventory.f[0]={3,1,12,12,2,1};hardware::inventory.driverCount=5;hardware::inventory.hints[0]=1;hardware::capture(2,s);
     assert(report::image(w.c_str(),4,2)>0);assert(strstr(report::data,"\"v\":4,\"hw\":"));assert(strstr(report::data,"[3,1,12,12,2,1]"));
     FILE *h=fopen((base/"data/hardware.json").c_str(),"wb");assert(h);fputs(report::data,h);fclose(h);
+    experiment::Result x={};x.mode=1;x.reason=2;x.elapsed=180;x.privatePrefix=0xac140a;x.bt=8;x.port=52300;
+    experiment::record(x);x.mode=2;x.live=1;experiment::record(x);
+    assert(report::image(w.c_str(),5,4)>0);assert(strstr(report::data,"\"v\":5"));assert(strstr(report::data,"52300"));
+    FILE *j=fopen((base/"data/prototype.json").c_str(),"wb");assert(j);fputs(report::data,j);fclose(j);
+    std::filesystem::copy_file(base/"data/report-0.bmp",base/"data/prototype.bmp",std::filesystem::copy_options::overwrite_existing);
     // Re-create combined report for decode check.
     assert(report::image(w.c_str(),0,1)>0);
 }

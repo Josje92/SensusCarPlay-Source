@@ -22,6 +22,11 @@ Item {
     property bool qrImageFailed: qrImage.status === Image.Error
     property int qrEpoch: 0; property int qrSize: 0; property int qrError: 0
     property int reportView: 0
+    property int ptActive: 0; property int ptStopping: 0; property int ptCount: 0; property int ptElapsed: 0
+    property int ptReceiver: 0; property int ptReceiverError: 0; property int ptBt: 0; property int ptBtError: 0
+    property int ptApMode: 0; property int ptApKnown: 0; property int ptApChanged: 0; property int ptApError: 0
+    property int ptPort: 0; property int ptBonjour: 0; property int ptDiscovered: 0; property int ptSyn: 0; property int ptJoined: 0
+    property int ptSession: 0; property int ptLive: 0; property int ptMain: 0; property int ptMap: 0; property int ptLaunchError: 0
     property int hwStatus: 0; property int hwFiles: 0; property int hwParsed: 0; property int hwBits: 0
     property int hwDriverError: -1; property int hwDrivers: 0; property int hwWifiHints: 0
     property int hwNet0: -1; property int hwNet1: -1; property int hwNet2: -1
@@ -46,7 +51,7 @@ Item {
         if(detailStage===2) hotspotRows=hotspotRows.concat([row])
     }
     function showQr(mode) {
-        qrMode=mode; reportView=3; root.probe(mode===4?14:4+mode)
+        qrMode=mode; reportView=3; root.probe(mode===5?18:mode===4?14:4+mode)
     }
     signal wantsFullScreen()
     signal probe(int what)
@@ -78,9 +83,13 @@ Item {
                 x: 28; y: 24; width: panel.width-56
                 spacing: 15
                 Text { text: "Sensus Wireless"; color: "#f3f5f8"; font.pixelSize: 34; font.bold: true }
-                Text { text: "0.4.0  •  IHU 3.2  •  Wi-Fi capability survey"; color: "#94a9bb"; font.pixelSize: 19 }
+                Text { text: "0.5.0  •  IHU 3.2  •  Wireless prototype"; color: "#94a9bb"; font.pixelSize: 19 }
                 Text { width: parent.width; text: "Park the car. Unplug the phone and close CarPlay Full. No vehicle network settings are changed by this app."; color: "#e5bf74"; font.pixelSize: 21; wrapMode: Text.WordWrap }
                 Rectangle { width: parent.width; height: 65; radius: 8; color: "#245143"
+                    Text { anchors.centerIn: parent; text: "Wireless CarPlay test"; color: "white"; font.pixelSize: 24 }
+                    MouseArea { anchors.fill: parent; onClicked: root.reportView=6 }
+                }
+                Rectangle { width: parent.width; height: 65; radius: 8; color: "#254965"
                     Text { anchors.centerIn: parent; text: "Wi-Fi capability survey"; color: "white"; font.pixelSize: 24 }
                     MouseArea { anchors.fill: parent; onClicked: root.reportView=5 }
                 }
@@ -209,8 +218,42 @@ Item {
             }
         }
         Flickable {
+            anchors.fill: parent; clip: true; visible: root.full===1 && root.reportView===6
+            contentHeight: ptPanel.height+40
+            Column {
+                id: ptPanel; x: 24; y: 20; width: panel.width-48; spacing: 10
+                Rectangle { width: parent.width; height: 55; radius: 8; color: "#2b3741"; opacity: root.ptActive?0.45:1
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 22; text: "‹ Back to diagnostics" }
+                    MouseArea { anchors.fill: parent; enabled: !root.ptActive; onClicked: root.reportView=0 }
+                }
+                Text { text: "Wireless CarPlay test"; color: "white"; font.pixelSize: 30; font.bold: true }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#e5bf74"; font.pixelSize: 19; text: "PARKED ONLY. Unplug iPhone; close other CarPlay apps. Both tests may turn on the Volvo hotspot. No audio, display, firewall or internet-source changes. Stop before driving." }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#b7c8d6"; font.pixelSize: 19; text: "Set Bluetooth internet OFF for A, ON for B in the normal settings before starting. Keep Bluetooth enabled on iPhone. Unlock and accept the CarPlay prompt if shown." }
+                Row { width: parent.width; spacing: 8
+                    Repeater { model: 2
+                        Rectangle { width: (ptPanel.width-8)/2; height: 66; radius: 8; color: "#245143"; opacity: root.ptActive?0.45:1
+                            Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 21; text: index===0?"A: No BT internet":"B: With BT internet" }
+                            MouseArea { anchors.fill: parent; enabled: !root.ptActive; onClicked: root.probe(15+index) }
+                        }
+                    }
+                }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: "#75402c"; opacity: root.ptActive&&!root.ptStopping?1:0.45
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 23; text: root.ptStopping?"Stopping helpers…":"Stop & save test" }
+                    MouseArea { anchors.fill: parent; enabled: root.ptActive&&!root.ptStopping; onClicked: root.probe(17) }
+                }
+                Text { width: parent.width; color: "#a8c9dc"; font.pixelSize: 19; wrapMode: Text.WordWrap; text: root.ptLaunchError?"Start error: "+root.ptLaunchError:root.ptActive?("Test running • "+Math.max(0,180-root.ptElapsed)+" s left"):root.ptCount?"Test saved":"Ready" }
+                Text { width: parent.width; color: "white"; font.pixelSize: 21; wrapMode: Text.WordWrap; text: "Bluetooth: "+(["Not started","Starting","Service available","Phone connected","iAP2 replies","Identity accepted","MFi trusted","CarPlay requested","Wi-Fi sent","Start sent"][root.ptBt]||"Unknown")+" ("+root.ptBtError+")\nHotspot: "+(["Unknown","Off","Client mode","On"][root.ptApMode]||"Unknown")+" • credentials available: "+(root.ptApKnown?"yes":"no")+" • error "+root.ptApError }
+                Text { width: parent.width; color: "white"; font.pixelSize: 21; wrapMode: Text.WordWrap; text: "Receiver: "+(["Not started","Starting","Waiting for private adapter","Listening","Session live","Stopped with error","Stopped"][root.ptReceiver]||"Unknown")+" ("+root.ptReceiverError+")\nPrivate port: "+(root.ptPort||"none")+" • Bonjour: "+root.ptBonjour+" • discovered: "+root.ptDiscovered+"\nTCP SYN / accepted: "+root.ptSyn+" / "+root.ptJoined+" • sessions: "+root.ptSession+"\nFrames received — main: "+root.ptMain+" • DIM: "+root.ptMap }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: "#245143"; opacity: !root.ptActive&&root.ptCount?1:0.45
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 24; text: "Show wireless test QR ("+root.ptCount+")" }
+                    MouseArea { anchors.fill: parent; enabled: !root.ptActive&&root.ptCount>0; onClicked: root.showQr(5) }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#91a4b3"; font.pixelSize: 18; text: "Restore your original Volvo hotspot setting after testing. No actual screen drawing in this prototype. If the test cannot stop, restart Sensus while parked." }
+            }
+        }
+        Flickable {
             anchors.fill: parent; clip: true
-            visible: root.full===1 && root.reportView!==0 && root.reportView!==4 && root.reportView!==5
+            visible: root.full===1 && root.reportView!==0 && root.reportView!==4 && root.reportView!==5 && root.reportView!==6
             contentHeight: reportContent.height+40
             Column {
                 id: reportContent
@@ -233,12 +276,12 @@ Item {
                 Row {
                     visible: root.reportView===3; width: parent.width; spacing: 8
                     Repeater {
-                        model: 5
+                        model: 6
                         Rectangle {
-                            width: (reportContent.width-32)/5; height: 56; radius: 8
+                            width: (reportContent.width-40)/6; height: 56; radius: 8
                             color: index===root.qrMode?"#245143":"#2b3741"
-                            Text { anchors.centerIn: parent; text: ["Both","Base","Hotspot","Tests","Wi-Fi"][index]; color: "white"; font.pixelSize: 21 }
-                            MouseArea { anchors.fill: parent; enabled: index!==4||root.hwStatus!==1; onClicked: root.showQr(index) }
+                            Text { anchors.centerIn: parent; text: ["Both","Base","Hotspot","TCP","Wi-Fi","Air"][index]; color: "white"; font.pixelSize: 21 }
+                            MouseArea { anchors.fill: parent; enabled: (index!==4||root.hwStatus!==1)&&(index!==5||!root.ptActive); onClicked: root.showQr(index) }
                         }
                     }
                 }

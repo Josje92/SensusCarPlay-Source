@@ -6,17 +6,27 @@
     {
       "id": "0x000000F6",
       "name": "Sensus Wireless",
-      "version": "0.4.0",
-      "versionCode": 4,
-      "summary": "Read-only Wi-Fi capability inventory, three network snapshots and offline QR. No CarPlay changes.",
+      "version": "0.5.0",
+      "versionCode": 5,
+      "summary": "Manual wireless CarPlay protocol prototype",
       "author": "Josje92",
-      "url": "packages/0x000000F6-0.4.0.zip",
-      "size": 66729,
-      "sha256": "16c17a4d530b2a213870fe5d45295ba83a2ffa2048b56815a62990efcd8f3353",
+      "url": "packages/0x000000F6-0.5.0.zip",
+      "size": 243819,
+      "sha256": "191df142ca8529289a6ea45753e3ce236d6c6c0dcb31cac6c086e69146b5d32e",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.4.0",
+          "versionCode": 4,
+          "url": "packages/0x000000F6-0.4.0.zip",
+          "size": 66729,
+          "sha256": "16c17a4d530b2a213870fe5d45295ba83a2ffa2048b56815a62990efcd8f3353",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.3.0",
           "versionCode": 3,

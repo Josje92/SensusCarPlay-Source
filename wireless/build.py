@@ -1,4 +1,4 @@
-"""Cross-build the diagnostic-only app for ARM Windows CE and generate a Homebrew package."""
+"""Cross-build the opt-in wireless prototype and diagnostics for ARM Windows CE and generate a Homebrew package."""
 from pathlib import Path
 import os, sys, shutil, subprocess
 from PySide6.QtCore import Qt, QPointF
@@ -19,10 +19,28 @@ subprocess.check_call(tc.cxx + tc.cflags + tc.cxxflags + ['-I', str(root/'host')
 qr_obj = str(out/'qr.o')
 subprocess.check_call(tc.cc + tc.cflags + ['-DQR_CE','-Wall','-c', str(here/'qr'/'qrcodegen.c'), '-o',qr_obj])
 exe = tc.link('SensusWireless.exe',[obj,qr_obj],['coredll','qt'])
+from concurrent.futures import ThreadPoolExecutor
+br = root/'third_party/bearssl'
+flags = ['-I',str(br/'inc'),'-I',str(br/'src'),'-I',str(root/'ihu/libc'),'-w','-DBR_USE_WIN32_RAND=0','-DBR_USE_WIN32_TIME=0','-DBR_USE_UNIX_TIME=0','-DBR_USE_URANDOM=0','-DBR_USE_GETENTROPY=0','-DBR_LE_UNALIGNED=0','-DBR_BE_UNALIGNED=0']
+(out/'br').mkdir(exist_ok=True)
+sources = [f for d in ('int','hash','kdf','mac','codec','symcipher','ec','rand') for f in sorted((br/'src'/d).glob('*.c'))]+[root/'src/crypto.c']
+def compile_c(f):
+    obj=out/'br'/(f.stem+'.o')
+    if not obj.exists() or obj.stat().st_mtime<f.stat().st_mtime:
+        subprocess.check_call(tc.cc+tc.cflags+flags+['-c',str(f),'-o',str(obj)])
+    return str(obj)
+with ThreadPoolExecutor(8) as pool: objects=list(pool.map(compile_c,sources))
+helpers=[]
+for src,name,extra in [('prototype_receiver.cpp','SensusWirelessReceiver.exe',objects),('prototype_bluetooth.cpp','SensusWirelessBluetooth.exe',[])]:
+    obj=str(out/(src+'.o'))
+    subprocess.check_call(tc.cxx+tc.cflags+tc.cxxflags+['-Wall','-Wframe-larger-than=3900','-c',str(here/src),'-o',obj])
+    helpers.append(tc.link(name,[obj]+extra,['coredll']))
 pkg = out/'package'
 if pkg.exists(): shutil.rmtree(pkg)
 pkg.mkdir()
 shutil.copy(exe,pkg)
+for helper in helpers: shutil.copy(helper,pkg)
+shutil.copy(br/'LICENSE.txt',pkg/'LICENSE-bearssl.txt')
 (pkg/'qml').mkdir()
 shutil.copy(here/'qr'/'LICENSE.txt',pkg/'LICENSE-qrcodegen.txt')
 for n in ('main.qml','problem.qml'): shutil.copy(here/n,pkg/'qml'/n)

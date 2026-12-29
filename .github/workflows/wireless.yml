@@ -27,6 +27,8 @@ jobs:
           ASAN_OPTIONS=detect_leaks=0 /tmp/wireless-report-test
           c++ -std=c++17 -fsanitize=address,undefined wireless/hardware_test.cpp -o /tmp/wireless-hardware-test
           ASAN_OPTIONS=detect_leaks=0 /tmp/wireless-hardware-test
+          c++ -std=c++17 -fsanitize=address,undefined wireless/prototype_test.cpp -o /tmp/wireless-prototype-test
+          ASAN_OPTIONS=detect_leaks=0 /tmp/wireless-prototype-test
           python wireless/build.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
