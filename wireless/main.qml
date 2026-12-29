@@ -22,6 +22,10 @@ Item {
     property bool qrImageFailed: qrImage.status === Image.Error
     property int qrEpoch: 0; property int qrSize: 0; property int qrError: 0
     property int reportView: 0
+    property int hwStatus: 0; property int hwFiles: 0; property int hwParsed: 0; property int hwBits: 0
+    property int hwDriverError: -1; property int hwDrivers: 0; property int hwWifiHints: 0
+    property int hwNet0: -1; property int hwNet1: -1; property int hwNet2: -1
+    property int hwHot0: -1; property int hwHot1: -1; property int hwHot2: -1
     property int netActive: 0; property int netAddr: 0; property int netStage: 0; property int netErr: 0
     property int netAccepted: 0; property int netHttp: 0; property int netSyn: 0; property int netEstablished: 0; property int netTcpTable: 0
     property int netReverse: 0; property int netReverseErr: 0; property int netElapsed: 0; property int netCount: 0
@@ -42,7 +46,7 @@ Item {
         if(detailStage===2) hotspotRows=hotspotRows.concat([row])
     }
     function showQr(mode) {
-        qrMode=mode; reportView=3; root.probe(4+mode)
+        qrMode=mode; reportView=3; root.probe(mode===4?14:4+mode)
     }
     signal wantsFullScreen()
     signal probe(int what)
@@ -74,9 +78,13 @@ Item {
                 x: 28; y: 24; width: panel.width-56
                 spacing: 15
                 Text { text: "Sensus Wireless"; color: "#f3f5f8"; font.pixelSize: 34; font.bold: true }
-                Text { text: "0.3.0  •  IHU 3.2  •  Network test suite"; color: "#94a9bb"; font.pixelSize: 19 }
+                Text { text: "0.4.0  •  IHU 3.2  •  Wi-Fi capability survey"; color: "#94a9bb"; font.pixelSize: 19 }
                 Text { width: parent.width; text: "Park the car. Unplug the phone and close CarPlay Full. No vehicle network settings are changed by this app."; color: "#e5bf74"; font.pixelSize: 21; wrapMode: Text.WordWrap }
                 Rectangle { width: parent.width; height: 65; radius: 8; color: "#245143"
+                    Text { anchors.centerIn: parent; text: "Wi-Fi capability survey"; color: "white"; font.pixelSize: 24 }
+                    MouseArea { anchors.fill: parent; onClicked: root.reportView=5 }
+                }
+                Rectangle { width: parent.width; height: 65; radius: 8; color: "#254965"
                     Text { anchors.centerIn: parent; text: "Run connectivity tests"; color: "white"; font.pixelSize: 24 }
                     MouseArea { anchors.fill: parent; onClicked: root.reportView=4 }
                 }
@@ -166,8 +174,43 @@ Item {
             }
         }
         Flickable {
+            anchors.fill: parent; clip: true; visible: root.full===1 && root.reportView===5
+            contentHeight: hwPanel.height+40
+            Column {
+                id: hwPanel; x: 24; y: 20; width: panel.width-48; spacing: 10
+                Rectangle { width: parent.width; height: 55; radius: 8; color: "#2b3741"
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 22; text: "‹ Back to diagnostics" }
+                    MouseArea { anchors.fill: parent; onClicked: root.reportView=0 }
+                }
+                Text { text: "Wi-Fi capability survey"; color: "white"; font.pixelSize: 30; font.bold: true }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#e5bf74"; font.pixelSize: 20; text: "Parked only. Close CarPlay Full. Reads known file metadata and driver descriptors; never changes vehicle settings." }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: "#245143"; opacity: root.hwStatus===1?0.45:1
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 24; text: root.hwStatus===1?"Reading capabilities…":root.hwStatus===2?"Repeat inventory":"Read capabilities" }
+                    MouseArea { anchors.fill: parent; enabled: root.hwStatus!==1; onClicked: root.probe(10) }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#a8c9dc"; font.pixelSize: 19; text: root.hwStatus===2?("Files visible: "+root.hwFiles+" / 15 • PE readable: "+root.hwParsed+"\nActive driver entries: "+(root.hwDriverError===0?root.hwDrivers:"unavailable")+" • Wi-Fi name hints: "+root.hwWifiHints):root.hwStatus===3?"Inventory could not start.":"Inventory has no vehicle commands or password reads." }
+                Rectangle { width: parent.width; height: 1; color: "#35424c" }
+                Text { width: parent.width; color: "white"; font.pixelSize: 23; font.bold: true; text: "Network comparison" }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#b7c8d6"; font.pixelSize: 19; text: "Use normal Sensus settings. Return here for each capture; you can skip any unavailable scenario." }
+                Repeater { model: 3
+                    Rectangle { width: hwPanel.width; height: 76; radius: 8; color: "#254965"
+                        Column { anchors.centerIn: parent; spacing: 3
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; color: "white"; font.pixelSize: 21; text: ["1. Hotspot OFF • BT internet OFF","2. Hotspot ON • BT internet OFF","3. Hotspot ON • BT internet ON"][index] }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; color: "#b7d5e8"; font.pixelSize: 18; property int n: [root.hwNet0,root.hwNet1,root.hwNet2][index]; property int h: [root.hwHot0,root.hwHot1,root.hwHot2][index]; text: n===-1?"Tap to capture":n===-2?"Route read failed • tap to retry":"Saved: "+n+" routes, "+h+" hotspot • tap to repeat" }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: root.probe(11+index) }
+                    }
+                }
+                Rectangle { width: parent.width; height: 62; radius: 8; color: "#245143"; opacity: root.hwStatus!==1&&(root.hwStatus===2||root.hwNet0!==-1||root.hwNet1!==-1||root.hwNet2!==-1)?1:0.45
+                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 24; text: "Show Wi-Fi report QR" }
+                    MouseArea { anchors.fill: parent; enabled: parent.opacity===1; onClicked: root.showQr(4) }
+                }
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: "#91a4b3"; font.pixelSize: 18; text: "Return to your original Sensus settings. Exported data is counts and known API flags only. API presence does not prove access point support." }
+            }
+        }
+        Flickable {
             anchors.fill: parent; clip: true
-            visible: root.full===1 && root.reportView!==0 && root.reportView!==4
+            visible: root.full===1 && root.reportView!==0 && root.reportView!==4 && root.reportView!==5
             contentHeight: reportContent.height+40
             Column {
                 id: reportContent
@@ -190,12 +233,12 @@ Item {
                 Row {
                     visible: root.reportView===3; width: parent.width; spacing: 8
                     Repeater {
-                        model: 4
+                        model: 5
                         Rectangle {
-                            width: (reportContent.width-24)/4; height: 56; radius: 8
+                            width: (reportContent.width-32)/5; height: 56; radius: 8
                             color: index===root.qrMode?"#245143":"#2b3741"
-                            Text { anchors.centerIn: parent; text: ["Both","Baseline","Hotspot","Tests"][index]; color: "white"; font.pixelSize: 21 }
-                            MouseArea { anchors.fill: parent; onClicked: root.showQr(index) }
+                            Text { anchors.centerIn: parent; text: ["Both","Base","Hotspot","Tests","Wi-Fi"][index]; color: "white"; font.pixelSize: 21 }
+                            MouseArea { anchors.fill: parent; enabled: index!==4||root.hwStatus!==1; onClicked: root.showQr(index) }
                         }
                     }
                 }

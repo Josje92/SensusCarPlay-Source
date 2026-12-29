@@ -3,6 +3,7 @@
 #pragma once
 #include "qr/qrcodegen.h"
 #include "probe.h"
+#include "hardware.h"
 namespace report {
 using U=unsigned;
 struct Sample {
@@ -39,6 +40,18 @@ static void sample(const Sample &p) {
 }
 static bool json(U mode) {
     len=0; overflow=false;
+    if(mode==4) {
+        const auto &h=hardware::inventory;
+        str("{\"v\":4,\"hw\":");
+        if(!h.valid) str("null"); else {
+            str("{\"files\":[");
+            for(U i=0;i<hardware::FileCount;i++){if(i)chr(',');const auto &f=h.f[i];const U a[]={f.state,f.bits,f.scanned,f.total,f.loaded,f.loadedBits};arr(a,6);}
+            str("],\"drivers\":");const U d[]={h.registryError,h.driverCount,h.truncated,h.hints[0],h.hints[1],h.hints[2],h.hints[3],h.hints[4],h.hints[5]};arr(d,9);str(",\"comm\":");const U c[]={h.commError,h.commCount,h.commTruncated,h.commHints[0],h.commHints[1],h.commHints[2],h.commHints[3],h.commHints[4],h.commHints[5]};arr(c,9);chr('}');
+        }
+        str(",\"net\":[");bool valid=h.valid;
+        for(U i=0;i<3;i++){if(i)chr(',');const auto &n=hardware::network[i];if(!n.valid){str("null");continue;}valid=true;const U a[]={n.adapterError,n.routeError,n.adapters,n.privateAdapters,n.internalAdapters,n.routes,n.defaults,n.hotspotRoutes,n.interfaces};arr(a,9);}
+        str("]}"); data[len]=0;return valid&&!overflow;
+    }
     if(mode==3) {
         str("{\"v\":3,\"tests\":[");
         for(U i=0;i<probe::count;i++) {if(i)chr(',');const auto &r=probe::history[i];const U a[]={r.stage,r.err,r.addr,r.routeCount,r.hotspotRoutes,r.defaults,r.accepted,r.http,r.peer,r.syn,r.established,r.reverse,r.reverseErr,r.elapsed,r.tcpTableOk};arr(a,15);}

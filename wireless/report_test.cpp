@@ -48,6 +48,9 @@ int main(int argc,char **argv) {
     probe::record(r);assert(report::image(w.c_str(),3,2)>0);assert(strstr(report::data,"\"v\":3,\"tests\""));
     assert(strstr(report::data,"18,2,1,1,1,1,1,1,4,0,12"));
     FILE *g=fopen((base/"data/tests.json").c_str(),"wb");assert(g);fputs(report::data,g);fclose(g);
+    hardware::inventory.valid=true;hardware::inventory.f[0]={3,1,12,12,2,1};hardware::inventory.driverCount=5;hardware::inventory.hints[0]=1;hardware::capture(2,s);
+    assert(report::image(w.c_str(),4,2)>0);assert(strstr(report::data,"\"v\":4,\"hw\":"));assert(strstr(report::data,"[3,1,12,12,2,1]"));
+    FILE *h=fopen((base/"data/hardware.json").c_str(),"wb");assert(h);fputs(report::data,h);fclose(h);
     // Re-create combined report for decode check.
     assert(report::image(w.c_str(),0,1)>0);
 }

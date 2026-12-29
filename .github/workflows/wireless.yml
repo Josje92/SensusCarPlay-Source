@@ -25,6 +25,8 @@ jobs:
           cc -O2 -c wireless/qr/qrcodegen.c -o /tmp/wireless-qr.o
           c++ -std=c++17 -fsanitize=address,undefined wireless/report_test.cpp /tmp/wireless-qr.o -o /tmp/wireless-report-test
           ASAN_OPTIONS=detect_leaks=0 /tmp/wireless-report-test
+          c++ -std=c++17 -fsanitize=address,undefined wireless/hardware_test.cpp -o /tmp/wireless-hardware-test
+          ASAN_OPTIONS=detect_leaks=0 /tmp/wireless-hardware-test
           python wireless/build.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,3 +44,4 @@ jobs:
           name: sensus-wireless-store
           path: out/wireless/store
           retention-days: 14
+

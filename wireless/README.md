@@ -1,8 +1,22 @@
-# Sensus Wireless — diagnostics 0.3.0
+# Sensus Wireless — diagnostics 0.4.0
 
 Experimental independent diagnostics for Volvo IHU 3.2. Park before use; third-party software can cause head-unit failures. This is not a wireless CarPlay receiver. Existing CarPlay apps, vehicle network settings, Bluetooth configuration, firewall, DIM and audio are not modified.
 
-## One test session
+## Wi-Fi capability survey (new in 0.4.0)
+
+Park and close CarPlay Full. Refresh the existing Homebrew repository and install the new version. Open **Wi-Fi capability survey** and tap **Read capabilities** once. The inventory reads metadata from a fixed list of files in `\Windows` and classifies non-secret driver descriptor names in `HKLM\Drivers\Active` and subkey names in `HKLM\Comm`. It checks exports of already loaded modules and readable PE32 export tables against a fixed allowlist. It does not load vendor DLLs, query undocumented commands, call setters, open device handles, or copy firmware. Only aggregate counts and known API flags are saved in the QR. A Windows CE ROM module may lack a readable PE representation; absent or partial results do not prove lack of support.
+
+Optionally use the three capture buttons, after selecting the matching settings manually (only if available): hotspot off / Bluetooth internet off; hotspot on / Bluetooth internet off (iPad connected); hotspot on / Bluetooth internet on (same iPad connected, iPhone as source). Return to the app after each. The app does not set or verify these modes; the labels record the user's intended setup. Existing observations already cover the latter two; skip repeated work if desired. Tap **Show Wi-Fi report QR**. No USB or Mac needed. Restore the original network settings afterward.
+
+### v4 schema
+
+`hw` may be null if the inventory has not completed. `hw.files` uses the ordering in `hardware.h` (15 fixed names); each row is `[disk_state, disk_export_mask, scanned_names, total_names, current_process_loaded_state, loaded_export_mask]`. Disk state: 0 not visible (file/path not found), 1 inaccessible/other error, 2 unreadable or unsupported PE representation, 3 complete PE export scan, 4 partial scan (max 2048 names, bounded reads). Loaded state: 0 API unavailable, 1 not present in this process, 2 present. Export bits use the zero-based order of the 26 exact names in `hardware.h`; presence alone is not proof of working hardware. No attempt is made to load missing drivers or call their exports.
+
+`hw.drivers` and `hw.comm`: `[registry_error, entry_count, truncated, wifi_hint_count, bluetooth_hint_count, ethernet_hint_count, ndis_hint_count, virtual_hint_count, pan_hint_count]`. Hint classes can overlap; registry strings themselves are not exported. Max 128 entries per root. `net` has three rows, each either null or `[adapter_error, route_error, adapters, private_adapters, internal_adapters, routes, defaults, hotspot_routes, interfaces]`. No full addresses, SSIDs, passwords, MACs, device identifiers or firmware binaries in this report.
+
+The observed upstream control path is `Telematics.exe` through `IPILib.dll` (known hotspot status/configuration), not a demonstrated separate AP or direct radio driver. This version does not claim Wi-Fi Direct, hosted network, or direct AP support. See [upstream architecture](../docs/how-it-works.md) and [hotspot implementation](../src/hotspot.h).
+
+## Existing connectivity test (optional)
 
 1. In Homebrew refresh `Josje92/SensusCarPlay-Source` and update Sensus Wireless (package 0xF6). Earlier versions remain in the catalog. Close CarPlay Full and unplug the phone.
 2. Use the iPhone's Bluetooth internet as car internet through regular Sensus settings, keep the Volvo hotspot active and connect an iPad to it.
@@ -18,4 +32,4 @@ Original v2 baseline/hotspot route snapshots remain unchanged. v3 result QR: `te
 
 ## Build
 
-`python wireless/build.py` produces `out/wireless/package`. The diagnostic package is independent from upstream receiver. ARM cross-build, loader/ISA checks, portable parser and QR roundtrip, desktop Qt load and Homebrew validation are performed. Actual WinCE networking has not yet been tested on the vehicle. Upstream license and attribution preserved.
+`python wireless/build.py` produces `out/wireless/package`. The diagnostic package is independent from upstream receiver. ARM cross-build, loader/ISA checks, portable PE bounds/name parser, address parser and QR roundtrip, desktop Qt load and Homebrew validation are performed. Actual WinCE networking has not yet been tested on the vehicle. Upstream license and attribution preserved.

@@ -6,17 +6,27 @@
     {
       "id": "0x000000F6",
       "name": "Sensus Wireless",
-      "version": "0.3.0",
-      "versionCode": 3,
-      "summary": "Opt-in local TCP and HTTP tests, route diagnostics and offline QR results. No CarPlay changes.",
+      "version": "0.4.0",
+      "versionCode": 4,
+      "summary": "Read-only Wi-Fi capability inventory, three network snapshots and offline QR. No CarPlay changes.",
       "author": "Josje92",
-      "url": "packages/0x000000F6-0.3.0.zip",
-      "size": 59625,
-      "sha256": "157c1715b5a2897dec3999c80946d6b0dfbb75a8fa32d2e69e691d287bf892d5",
+      "url": "packages/0x000000F6-0.4.0.zip",
+      "size": 66729,
+      "sha256": "16c17a4d530b2a213870fe5d45295ba83a2ffa2048b56815a62990efcd8f3353",
       "ihu": [
         "3.2"
       ],
       "versions": [
+        {
+          "version": "0.3.0",
+          "versionCode": 3,
+          "url": "packages/0x000000F6-0.3.0.zip",
+          "size": 59625,
+          "sha256": "157c1715b5a2897dec3999c80946d6b0dfbb75a8fa32d2e69e691d287bf892d5",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.2.0",
           "versionCode": 2,
